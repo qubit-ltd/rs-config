@@ -1,6 +1,5 @@
 [package]
 name = "doc-consumer"
-version = "0.0.0"
 edition = "2024"
 
 [workspace]
@@ -8,6 +7,3 @@ edition = "2024"
 [dependencies]
 qubit-config = { version = "^0.15", path = "../../../" }
 qubit-datatype = { version = "^0.15", default-features = false, features = ["converter"] }
-
-[patch.crates-io]
-qubit-config = { path = "../../.." }

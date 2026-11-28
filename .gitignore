@@ -6,6 +6,7 @@
 # Cargo
 # Note: Cargo.lock is committed for CI optimization and build reproducibility
 # This is acceptable for library projects with comprehensive CI testing
+/tests/fixtures/*/Cargo.lock
 
 # IDE
 .vscode/

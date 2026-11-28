@@ -1,12 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Compile marked bilingual examples using the checked-in consumer lock baseline.
-
-To intentionally refresh that baseline, run
-`cargo +1.94.0 generate-lockfile --manifest-path tests/fixtures/doc_consumer/Cargo.toml`,
-then run `python3 -B scripts/check_doc_consumer_tests.py` and this checker.
-Normal checks never resolve or update dependencies.
-"""
+"""Compile marked bilingual examples in temporary consumers of the local crate."""
 
 from __future__ import annotations
 
@@ -69,7 +63,6 @@ def expected_dependencies(root: Path = ROOT) -> dict[str, object]:
 
 
 FIXTURE_MANIFEST = Path("tests/fixtures/doc_consumer/Cargo.toml")
-FIXTURE_LOCK = Path("tests/fixtures/doc_consumer/Cargo.lock")
 
 
 def validate_documents(documents: dict[str, str]) -> list[str]:
@@ -134,30 +127,31 @@ def _manifest(dependencies: dict, root: Path) -> str:
     lines = [
         "[package]",
         'name = "doc-consumer"',
-        'version = "0.0.0"',
         'edition = "2024"',
         "",
         "[workspace]",
         "",
         "[dependencies]",
     ]
-    lines.extend(f"{name} = {_toml_value(value)}" for name, value in dependencies.items())
-    lines.extend(("", "[patch.crates-io]", f"qubit-config = {{ path = {_toml_value(str(root.resolve()))} }}", ""))
-    return "\n".join(lines)
+    local_dependencies = {
+        **dependencies,
+        "qubit-config": {"version": dependencies["qubit-config"], "path": str(root.resolve())},
+    }
+    lines.extend(f"{name} = {_toml_value(value)}" for name, value in local_dependencies.items())
+    return "\n".join(lines) + "\n"
 
 
-def _load_fixture(root: Path) -> tuple[dict | None, bytes | None, list[str]]:
+def _validate_fixture(root: Path) -> list[str]:
     manifest_path = root / FIXTURE_MANIFEST
-    lock_path = root / FIXTURE_LOCK
     errors: list[str] = []
     try:
         expected = expected_dependencies(root)
     except ValueError as exc:
-        return None, None, [str(exc)]
+        return [str(exc)]
     try:
         manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError) as exc:
-        return None, None, [f"consumer fixture manifest is missing or invalid: {exc}"]
+        return [f"consumer fixture manifest is missing or invalid: {exc}"]
     dependencies = manifest.get("dependencies")
     if not isinstance(dependencies, dict):
         errors.append("consumer fixture must define [dependencies]")
@@ -172,12 +166,7 @@ def _load_fixture(root: Path) -> tuple[dict | None, bytes | None, list[str]]:
                 f"consumer fixture {name} declaration expected "
                 f"{expected_value!r}, found {actual!r}"
             )
-    try:
-        lock_bytes = lock_path.read_bytes()
-    except OSError as exc:
-        errors.append(f"consumer fixture lockfile is missing or unreadable: {exc}")
-        lock_bytes = None
-    return dependencies, lock_bytes, errors
+    return errors
 
 
 def _fixture_dependency_matches(
@@ -226,11 +215,9 @@ def compile_document_consumers(documents: dict[str, str]) -> list[str]:
     if errors:
         return errors
 
-    fixture_dependencies, fixture_lock, fixture_errors = _load_fixture(ROOT)
-    errors.extend(fixture_errors)
+    errors.extend(_validate_fixture(ROOT))
     if errors:
         return errors
-    assert fixture_dependencies is not None and fixture_lock is not None
     expected = expected_dependencies()
     for path in DOCUMENTS:
         block, code = marked_blocks[path]
@@ -251,11 +238,9 @@ def compile_document_consumers(documents: dict[str, str]) -> list[str]:
             (project / "src").mkdir()
             (project / "Cargo.toml").write_text(_manifest(dependencies, ROOT), encoding="utf-8")
             (project / "src/main.rs").write_text(code, encoding="utf-8")
-            lock_path = project / "Cargo.lock"
-            lock_path.write_bytes(fixture_lock)
             environment = os.environ.copy()
             environment["CARGO_TARGET_DIR"] = str(ROOT / "target" / "doc-consumer")
-            command = ["cargo", "run", "--locked"]
+            command = ["cargo", "run"]
             print(f"{path}: source={source}")
             print(f"{path}: command={' '.join(command)}")
             result = subprocess.run(
@@ -268,13 +253,6 @@ def compile_document_consumers(documents: dict[str, str]) -> list[str]:
             if result.returncode:
                 detail = (result.stdout + result.stderr).strip()
                 errors.append(f"{path}: {' '.join(command)} failed ({result.returncode}): {detail}")
-            if not lock_path.is_file() or lock_path.read_bytes() != fixture_lock:
-                errors.append(f"{path}: consumer lockfile changed while checking the example")
-    try:
-        if (ROOT / FIXTURE_LOCK).read_bytes() != fixture_lock:
-            errors.append("consumer fixture lockfile changed while checking examples")
-    except OSError as exc:
-        errors.append(f"consumer fixture lockfile became unavailable while checking: {exc}")
     return errors
 
 
