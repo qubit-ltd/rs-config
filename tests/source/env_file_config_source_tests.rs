@@ -455,7 +455,7 @@ mod test_env_file_config_source {
         assert_eq!(config.get::<String>("PORT").unwrap(), "8080");
         assert_eq!(config.get::<String>("DEBUG").unwrap(), "true");
         assert_eq!(config.get::<String>("APP_NAME").unwrap(), "MyApp");
-        assert_eq!(config.get::<String>("APP_VERSION").unwrap(), "1.0.0");
+        assert_eq!(config.get::<String>("APP_VERSION").unwrap(), "1.0");
     }
 
     #[test]

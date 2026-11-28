@@ -112,12 +112,12 @@ fn test_deserialize_with_optional_absent() {
 fn test_deserialize_bool_field() {
     let mut config = Config::new();
     config.set("app.name", "MyApp").unwrap();
-    config.set("app.version", "1.0.0").unwrap();
+    config.set("app.version", "1.0").unwrap();
     config.set("app.debug", true).unwrap();
 
     let app: AppConfig = config.deserialize("app").unwrap();
     assert_eq!(app.name, "MyApp");
-    assert_eq!(app.version, "1.0.0");
+    assert_eq!(app.version, "1.0");
     assert!(app.debug);
 }
 

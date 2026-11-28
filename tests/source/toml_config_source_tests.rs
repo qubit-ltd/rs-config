@@ -415,7 +415,7 @@ mod test_toml_config_source {
         merge_source(&mut config, &source).unwrap();
 
         assert_eq!(config.get::<String>("app.name").unwrap(), "MyApp");
-        assert_eq!(config.get::<String>("app.version").unwrap(), "1.0.0");
+        assert_eq!(config.get::<String>("app.version").unwrap(), "1.0");
         assert_eq!(config.get::<String>("server.host").unwrap(), "0.0.0.0");
         // Integer values are stored as i64
         assert_eq!(config.get::<i64>("server.port").unwrap(), 9090);

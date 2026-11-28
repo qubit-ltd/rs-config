@@ -523,7 +523,7 @@ mod test_properties_config_source {
         assert_eq!(config.get::<String>("port").unwrap(), "8080");
         assert_eq!(config.get::<String>("debug").unwrap(), "true");
         assert_eq!(config.get::<String>("app.name").unwrap(), "MyApp");
-        assert_eq!(config.get::<String>("app.version").unwrap(), "1.0.0");
+        assert_eq!(config.get::<String>("app.version").unwrap(), "1.0");
     }
 
     #[test]

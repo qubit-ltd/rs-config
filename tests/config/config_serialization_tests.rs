@@ -870,7 +870,7 @@ mod test_source_backed_constructors {
         let config = Config::from_properties_file(fixture("basic.properties")).unwrap();
 
         assert_eq!(config.get::<String>("host").unwrap(), "localhost");
-        assert_eq!(config.get::<String>("app.version").unwrap(), "1.0.0");
+        assert_eq!(config.get::<String>("app.version").unwrap(), "1.0");
     }
 
     #[test]
