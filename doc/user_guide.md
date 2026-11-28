@@ -12,15 +12,15 @@ Check the dependency graph before passing config types across crate boundaries:
 
 ```sh
 cargo tree -d
-cargo tree -i qubit-config@0.14.0
-cargo tree -i qubit-config@0.15.0
+cargo tree -i qubit-config@0.14
+cargo tree -i qubit-config@0.15
 ```
 
 Local manifests checked on 2026-11-03: `rs-ioc` declares an optional `qubit-config` dependency on the local `0.15` crate. The normal dependencies of `rs-http`, `rs-web`, `rs-websocket`, and `rs-mime` point to the local `0.15` crate; some are optional. `rs-magika` declares a development dependency on the same path and version. This is a local manifest snapshot, not a statement about published downstream releases.
 
 This crate uses `qubit-value` `0.13`.
 
-A `^0.14` constraint does not automatically admit `0.15`, and public `Config` or `ConfigReader` types from the two versions are distinct and cannot be passed across those version boundaries. Replace dependency-tree selectors with the exact versions shown by the lockfile. Prefer downstream crates already aligned to `0.15`. If no usable version is available, retain a compatible dependency combination or handle downstream migration as a separately authorized task; do not use a `patch` that violates dependency constraints to force version unification.
+A `^0.14` constraint does not automatically admit `0.15`, and public `Config` or `ConfigReader` types from the two versions are distinct and cannot be passed across those version boundaries. If a selector matches multiple versions, use the full version shown by Cargo. Prefer downstream crates already aligned to `0.15`. If no usable version is available, retain a compatible dependency combination or handle downstream migration as a separately authorized task; do not use a `patch` that violates dependency constraints to force version unification.
 
 ## Purpose and Audience
 
@@ -594,7 +594,7 @@ receives that string's UTF-8 bytes. This does not imply Base64 or hexadecimal
 decoding: the text `"4142"` becomes the UTF-8 bytes for those four characters,
 not `[0x41, 0x42]`. A bytes wrapper such as `serde_bytes::ByteBuf` follows the
 bytes interface and therefore has a different input contract from `Vec<u8>`.
-The compatibility check with `serde_bytes` 0.11.19 confirmed that `ByteBuf`
+The compatibility check with `serde_bytes` 0.11 confirmed that `ByteBuf`
 accepts the tested strings as UTF-8 bytes and rejects both a stored numeric
 sequence and an exact JSON array; use ordinary `Vec<u8>` when numeric sequence
 input is intended.

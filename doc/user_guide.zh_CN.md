@@ -12,15 +12,15 @@
 
 ```sh
 cargo tree -d
-cargo tree -i qubit-config@0.14.0
-cargo tree -i qubit-config@0.15.0
+cargo tree -i qubit-config@0.14
+cargo tree -i qubit-config@0.15
 ```
 
 2026-11-03 核对的本地清单中，`rs-ioc` 将本地 `0.15` crate 声明为可选的普通依赖；`rs-http`、`rs-web`、`rs-websocket`、`rs-mime` 的普通依赖也指向本地 `0.15` crate，其中部分为可选依赖。`rs-magika` 则将相同路径和版本声明为开发依赖。这是本地清单快照，不代表下游已发布版本的依赖状态。
 
 本 crate 使用 `qubit-value` `0.13`。
 
-`^0.14` 不会自动接受 `0.15`，两个版本公开的 `Config` 或 `ConfigReader` 类型也彼此不同，不能跨版本传递。依赖图命令中的 selector 应替换为 lockfile 中实际出现的完整版本。优先使用已对齐到 `0.15` 的下游 crate。如果尚无可用版本，请保留兼容的依赖组合，或另开经授权的任务迁移下游；不要使用违反依赖约束的 `patch` 强行统一版本。
+`^0.14` 不会自动接受 `0.15`，两个版本公开的 `Config` 或 `ConfigReader` 类型也彼此不同，不能跨版本传递。如果选择器匹配多个版本，请使用 Cargo 显示的完整版本。优先使用已对齐到 `0.15` 的下游 crate。如果尚无可用版本，请保留兼容的依赖组合，或另开经授权的任务迁移下游；不要使用违反依赖约束的 `patch` 强行统一版本。
 
 ## 手册目标与读者
 
@@ -554,7 +554,7 @@ fn main() -> Result<(), qubit_config::ConfigError> {
 请求 `deserialize_bytes` 或 `deserialize_byte_buf` 的目标则遵循配置到 `String` 的现有转换，
 再取得该字符串的 UTF-8 字节。这不会隐式执行 Base64 或十六进制解码：文本 `"4142"`
 得到的是这四个字符的 UTF-8 字节，而不是 `[0x41, 0x42]`。`serde_bytes::ByteBuf` 等字节包装
-类型走 bytes 接口，因此与 `Vec<u8>` 具有不同的输入契约。针对 `serde_bytes` 0.11.19 的
+类型走 bytes 接口，因此与 `Vec<u8>` 具有不同的输入契约。针对 `serde_bytes` 0.11 的
 兼容性核查确认，`ByteBuf` 可将已测试的字符串读取为 UTF-8 字节，但不接受已存储的数值序列
 或精确 JSON 数组；需要数值序列输入时应使用普通 `Vec<u8>`。
 
