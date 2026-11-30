@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "description": "Historical time wire",
+  "properties": {
+    "wire.time": {
+      "name": "wire.time",
+      "value": {"version": 1, "value": {"scalar": {"time": "01:02:03.120"}}},
+      "description": null,
+      "is_final": false
+    },
+    "wire.times": {
+      "name": "wire.times",
+      "value": {"version": 1, "value": {"collection": {"time": ["01:02:03.120"]}}},
+      "description": null,
+      "is_final": false
+    },
+    "wire.datetime": {
+      "name": "wire.datetime",
+      "value": {"version": 1, "value": {"scalar": {"datetime": "2026-01-02T01:02:03.120"}}},
+      "description": null,
+      "is_final": false
+    },
+    "wire.datetimes": {
+      "name": "wire.datetimes",
+      "value": {"version": 1, "value": {"collection": {"datetime": ["2026-01-02T01:02:03.120"]}}},
+      "description": null,
+      "is_final": false
+    },
+    "wire.instant": {
+      "name": "wire.instant",
+      "value": {"version": 1, "value": {"scalar": {"instant": "2026-01-02T01:02:03.120Z"}}},
+      "description": null,
+      "is_final": false
+    },
+    "wire.instants": {
+      "name": "wire.instants",
+      "value": {"version": 1, "value": {"collection": {"instant": ["2026-01-02T01:02:03.120Z"]}}},
+      "description": null,
+      "is_final": false
+    }
+  }
+}

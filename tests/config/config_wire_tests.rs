@@ -44,11 +44,13 @@ use serde_json::json;
 use serde_json::to_string;
 use serde_json::to_value;
 use serde_json::to_vec;
-#[cfg(feature = "time")]
-use time::UtcDateTime;
 
 const LEGACY_PROPERTY_WIRE: &[u8] = include_bytes!("../fixtures/config-wire-legacy.json");
 const V1_PROPERTY_WIRE: &[u8] = include_bytes!("../fixtures/config-wire-v1.json");
+#[cfg(feature = "time")]
+const LEGACY_TIME_WIRE: &[u8] = include_bytes!("../fixtures/config-wire-time-legacy.json");
+#[cfg(feature = "time")]
+const V1_TIME_WIRE: &[u8] = include_bytes!("../fixtures/config-wire-time-v1.json");
 
 /// Serde events used to verify format-independent `Config` deserialization.
 enum WireEvent {
@@ -310,6 +312,8 @@ fn test_independently_constructed_config_encodes_complete_v1_wire() {
 #[cfg(all(feature = "bigdecimal", feature = "time", feature = "num-bigint", feature = "url"))]
 #[test]
 fn test_frozen_rich_wire_preserves_exact_values() {
+    use time::UtcDateTime;
+
     let legacy = include_bytes!("../fixtures/config-wire-legacy-rich.json").as_slice();
     let v1 = include_bytes!("../fixtures/config-wire-v1-rich.json").as_slice();
 
@@ -339,6 +343,246 @@ fn test_frozen_rich_wire_preserves_exact_values() {
                 from_slice::<Value>(v1).unwrap(),
             );
         }
+    }
+}
+
+#[cfg(feature = "time")]
+#[test]
+fn test_time_wire_reads_historical_and_migration_spellings_in_legacy_and_v1_configs() {
+    use time::Date;
+    use time::Month;
+    use time::PrimitiveDateTime;
+    use time::Time;
+    use time::UtcDateTime;
+
+    let date = Date::from_calendar_date(2026, Month::January, 2).unwrap();
+    let time = Time::from_hms_nano(1, 2, 3, 120_000_000).unwrap();
+    let datetime = PrimitiveDateTime::new(date, time);
+    let instant: UtcDateTime = datetime.assume_utc().into();
+
+    let mut config = Config::new();
+    config.set("wire.time", time).unwrap();
+    config.set("wire.times", vec![time]).unwrap();
+    config.set("wire.datetime", datetime).unwrap();
+    config.set("wire.datetimes", vec![datetime]).unwrap();
+    config.set("wire.instant", instant).unwrap();
+    config.set("wire.instants", vec![instant]).unwrap();
+
+    let canonical = to_value(&config).unwrap();
+    let mut legacy = canonical.clone();
+    legacy.as_object_mut().unwrap().remove("version");
+    for (mut wire, short) in [(legacy, true), (canonical, false)] {
+        let time_spelling = if short { "01:02:03.12" } else { "01:02:03.120" };
+        let datetime_spelling = if short {
+            "2026-01-02T01:02:03.12"
+        } else {
+            "2026-01-02T01:02:03.120"
+        };
+        let instant_spelling = if short {
+            "2026-01-02T01:02:03.12Z"
+        } else {
+            "2026-01-02T01:02:03.120Z"
+        };
+
+        for (property, shape, type_name, payload) in [
+            ("wire.time", "scalar", "time", json!(time_spelling)),
+            ("wire.times", "collection", "time", json!([time_spelling])),
+            ("wire.datetime", "scalar", "datetime", json!(datetime_spelling)),
+            ("wire.datetimes", "collection", "datetime", json!([datetime_spelling])),
+            ("wire.instant", "scalar", "instant", json!(instant_spelling)),
+            ("wire.instants", "collection", "instant", json!([instant_spelling])),
+        ] {
+            wire["properties"][property]["value"]["value"][shape][type_name] = payload;
+        }
+
+        let bytes = to_vec(&wire).unwrap();
+        let ordinary = from_slice::<Config>(&bytes).expect("ordinary Serde should decode time spellings");
+        let bounded = Config::decode_json_slice(&bytes).expect("bounded JSON should decode time spellings");
+        for decoded in [ordinary, bounded] {
+            assert_eq!(decoded.get::<Time>("wire.time").unwrap(), time);
+            assert_eq!(decoded.get::<Vec<Time>>("wire.times").unwrap(), [time]);
+            assert_eq!(decoded.get::<PrimitiveDateTime>("wire.datetime").unwrap(), datetime);
+            assert_eq!(
+                decoded.get::<Vec<PrimitiveDateTime>>("wire.datetimes").unwrap(),
+                [datetime]
+            );
+            assert_eq!(decoded.get::<UtcDateTime>("wire.instant").unwrap(), instant);
+            assert_eq!(decoded.get::<Vec<UtcDateTime>>("wire.instants").unwrap(), [instant]);
+
+            let normalized: Value = from_slice(&decoded.encode_json_vec().unwrap()).unwrap();
+            assert_eq!(
+                normalized["properties"]["wire.time"]["value"]["value"]["scalar"]["time"],
+                "01:02:03.120"
+            );
+            assert_eq!(
+                normalized["properties"]["wire.datetime"]["value"]["value"]["scalar"]["datetime"],
+                "2026-01-02T01:02:03.120"
+            );
+            assert_eq!(
+                normalized["properties"]["wire.instant"]["value"]["value"]["scalar"]["instant"],
+                "2026-01-02T01:02:03.120Z"
+            );
+        }
+    }
+}
+
+#[cfg(feature = "time")]
+#[test]
+fn test_config_wire_writes_each_historical_fraction_precision_for_all_time_shapes() {
+    use time::Date;
+    use time::Month;
+    use time::PrimitiveDateTime;
+    use time::Time;
+    use time::UtcDateTime;
+
+    let date = Date::from_calendar_date(2026, Month::January, 2).unwrap();
+    let cases = [
+        (0, "01:02:03", "2026-01-02T01:02:03", "2026-01-02T01:02:03Z"),
+        (
+            120_000_000,
+            "01:02:03.120",
+            "2026-01-02T01:02:03.120",
+            "2026-01-02T01:02:03.120Z",
+        ),
+        (
+            123_000_000,
+            "01:02:03.123",
+            "2026-01-02T01:02:03.123",
+            "2026-01-02T01:02:03.123Z",
+        ),
+        (
+            123_456_000,
+            "01:02:03.123456",
+            "2026-01-02T01:02:03.123456",
+            "2026-01-02T01:02:03.123456Z",
+        ),
+        (
+            123_450_000,
+            "01:02:03.123450",
+            "2026-01-02T01:02:03.123450",
+            "2026-01-02T01:02:03.123450Z",
+        ),
+        (
+            123_456_789,
+            "01:02:03.123456789",
+            "2026-01-02T01:02:03.123456789",
+            "2026-01-02T01:02:03.123456789Z",
+        ),
+        (
+            123_456_780,
+            "01:02:03.123456780",
+            "2026-01-02T01:02:03.123456780",
+            "2026-01-02T01:02:03.123456780Z",
+        ),
+    ];
+
+    for (nanos, expected_time, expected_datetime, expected_instant) in cases {
+        let time = Time::from_hms_nano(1, 2, 3, nanos).unwrap();
+        let datetime = PrimitiveDateTime::new(date, time);
+        let instant: UtcDateTime = datetime.assume_utc().into();
+        let mut config = Config::new();
+        config.set("wire.time", time).unwrap();
+        config.set("wire.times", vec![time]).unwrap();
+        config.set("wire.datetime", datetime).unwrap();
+        config.set("wire.datetimes", vec![datetime]).unwrap();
+        config.set("wire.instant", instant).unwrap();
+        config.set("wire.instants", vec![instant]).unwrap();
+
+        let v1: Value = to_value(&config).unwrap();
+        assert_eq!(
+            v1["properties"]["wire.time"]["value"]["value"]["scalar"]["time"],
+            expected_time
+        );
+        assert_eq!(
+            v1["properties"]["wire.times"]["value"]["value"]["collection"]["time"][0],
+            expected_time
+        );
+        assert_eq!(
+            v1["properties"]["wire.datetime"]["value"]["value"]["scalar"]["datetime"],
+            expected_datetime
+        );
+        assert_eq!(
+            v1["properties"]["wire.datetimes"]["value"]["value"]["collection"]["datetime"][0],
+            expected_datetime
+        );
+        assert_eq!(
+            v1["properties"]["wire.instant"]["value"]["value"]["scalar"]["instant"],
+            expected_instant
+        );
+        assert_eq!(
+            v1["properties"]["wire.instants"]["value"]["value"]["collection"]["instant"][0],
+            expected_instant
+        );
+
+        let mut legacy = v1.clone();
+        legacy.as_object_mut().unwrap().remove("version");
+        for wire in [v1, legacy] {
+            let bytes = to_vec(&wire).unwrap();
+            let ordinary = from_slice::<Config>(&bytes).expect("ordinary Serde should read canonical time values");
+            let bounded = Config::decode_json_slice(&bytes).expect("bounded JSON should read canonical time values");
+            for decoded in [ordinary, bounded] {
+                assert_eq!(decoded.get::<Time>("wire.time").unwrap(), time);
+                assert_eq!(decoded.get::<Vec<Time>>("wire.times").unwrap(), [time]);
+                assert_eq!(decoded.get::<PrimitiveDateTime>("wire.datetime").unwrap(), datetime);
+                assert_eq!(
+                    decoded.get::<Vec<PrimitiveDateTime>>("wire.datetimes").unwrap(),
+                    [datetime]
+                );
+                assert_eq!(decoded.get::<UtcDateTime>("wire.instant").unwrap(), instant);
+                assert_eq!(decoded.get::<Vec<UtcDateTime>>("wire.instants").unwrap(), [instant]);
+            }
+        }
+    }
+}
+
+#[cfg(feature = "time")]
+#[test]
+fn test_frozen_historical_time_wire_fixtures_decode_through_both_config_entries() {
+    use time::Date;
+    use time::Month;
+    use time::PrimitiveDateTime;
+    use time::Time;
+    use time::UtcDateTime;
+
+    let time = Time::from_hms_milli(1, 2, 3, 120).unwrap();
+    let datetime = PrimitiveDateTime::new(Date::from_calendar_date(2026, Month::January, 2).unwrap(), time);
+    let instant: UtcDateTime = datetime.assume_utc().into();
+
+    for bytes in [LEGACY_TIME_WIRE, V1_TIME_WIRE] {
+        let ordinary = from_slice::<Config>(bytes).expect("ordinary Serde should decode historical fixture");
+        let bounded = Config::decode_json_slice(bytes).expect("bounded JSON should decode historical fixture");
+        for config in [ordinary, bounded] {
+            assert_eq!(config.get::<Time>("wire.time").unwrap(), time);
+            assert_eq!(config.get::<Vec<Time>>("wire.times").unwrap(), [time]);
+            assert_eq!(config.get::<PrimitiveDateTime>("wire.datetime").unwrap(), datetime);
+            assert_eq!(
+                config.get::<Vec<PrimitiveDateTime>>("wire.datetimes").unwrap(),
+                [datetime]
+            );
+            assert_eq!(config.get::<UtcDateTime>("wire.instant").unwrap(), instant);
+            assert_eq!(config.get::<Vec<UtcDateTime>>("wire.instants").unwrap(), [instant]);
+        }
+    }
+
+    let mut malformed: Value = from_slice(V1_TIME_WIRE).unwrap();
+    malformed["properties"]["wire.time"]["value"]["value"]["scalar"]["time"] = json!("01:02:03.1200");
+    let malformed = to_vec(&malformed).unwrap();
+    assert!(from_slice::<Config>(&malformed).is_err());
+    assert!(Config::decode_json_slice(&malformed).is_err());
+
+    for (type_name, invalid) in [
+        ("time", "01:02:60"),
+        ("datetime", "2026-01-02T01:02:60"),
+        ("datetime", "10000-01-02T01:02:03"),
+        ("instant", "2026-01-02T01:02:60Z"),
+        ("instant", "10000-01-02T01:02:03Z"),
+    ] {
+        let mut invalid_wire: Value = from_slice(V1_TIME_WIRE).unwrap();
+        let property = format!("wire.{type_name}");
+        invalid_wire["properties"][property.as_str()]["value"]["value"]["scalar"][type_name] = json!(invalid);
+        let invalid_bytes = to_vec(&invalid_wire).unwrap();
+        assert!(from_slice::<Config>(&invalid_bytes).is_err());
+        assert!(Config::decode_json_slice(&invalid_bytes).is_err());
     }
 }
 
