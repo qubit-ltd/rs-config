@@ -461,8 +461,9 @@ This changes the public enum-variant layout compared with the pre-0.15
 development baseline and is a source compatibility break for direct
 construction and exhaustive field destructuring. Direct construction must
 specify `location: None` when no coordinate is known; exhaustive destructuring
-should add `..` or bind `location`. A `{ .. }` match needs no change. Version
-The release status and migration target in this note are historical; for the current supported contract, use the 0.16 API documentation and migration guide.
+should add `..` or bind `location`. A `{ .. }` match needs no change. The
+release status and migration target in this note are historical; for the
+current supported contract, use the 0.16 API documentation and migration guide.
 
 The rs-http configuration adapter delegates unknown-key checks and `usize`
 reads to `ConfigReader`. An integer above the platform `usize` range now

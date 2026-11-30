@@ -8,7 +8,7 @@
 
 0.15 应用请将依赖更新为 `qubit-config = "^0.16"`。`^0.15` 不会解析到 0.16；跨 crate 传递公共配置类型时，必须确保只有一个兼容版本。使用 `cargo tree -d`、`cargo tree -i qubit-config@0.15` 和 `cargo tree -i qubit-config@0.16` 检查解析图。
 
-当前本地清单中，六个直接下游项目都声明 `qubit-config` `^0.16`，并用 `../rs-config` 引用 sibling project：`rs-ioc`（可选普通依赖）、`rs-http`（普通依赖）、`rs-web`（可选普通依赖）、`rs-websocket`（可选普通依赖）、`rs-mime`（普通依赖）和 `rs-magika`（开发依赖）。这反映本地源码状态，不代表 crates.io 发布状态。0.16 使用 `qubit-value` `^0.14` 与 `qubit-datatype` `^0.16`。源码联调时，`rs-config/Cargo.toml` 的相对路径 `../rs-value` 和 `rs-value/Cargo.toml` 的 `../rs-datatype` 都需要解析到并列项目。请配套使用兼容修订：rs-config `125e9f13371e995f5bc79e32f21764f3b68ccbb8`、rs-value `8969c5d1f44597929ae1564ac29afeb2163ff447`、rs-datatype `d536eca31db43939bde8ce0ec3503fcb5daa237f`。这些本地路径不应写入面向 crates.io 用户的依赖示例。
+当前本地清单中，六个直接下游项目都声明 `qubit-config` `^0.16`，并用 `../rs-config` 引用 sibling project：`rs-ioc`（可选普通依赖）、`rs-http`（普通依赖）、`rs-web`（可选普通依赖）、`rs-websocket`（可选普通依赖）、`rs-mime`（普通依赖）和 `rs-magika`（开发依赖）。这反映本地源码状态，不代表 crates.io 发布状态。0.16 使用 `qubit-value` `^0.14` 与 `qubit-datatype` `^0.16`。源码联调时，`rs-config/Cargo.toml` 的相对路径 `../rs-value` 和 `rs-value/Cargo.toml` 的 `../rs-datatype` 都需要解析到并列项目。请配套使用兼容修订：已验证的 T1/T2 源码候选为 rs-config `125e9f13371e995f5bc79e32f21764f3b68ccbb8`、rs-value `8969c5d1f44597929ae1564ac29afeb2163ff447`、rs-datatype `d536eca31db43939bde8ce0ec3503fcb5daa237f`。这些本地路径不应写入面向 crates.io 用户的依赖示例。
 
 时间支持的 feature 从 `chrono` 改为 `time`。开启 `qubit-config` 的 `time` feature，并将类型按下表替换：
 
