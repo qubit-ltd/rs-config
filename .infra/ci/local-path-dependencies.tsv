@@ -1,3 +1,5 @@
 # relative git root<TAB>repository URL<TAB>default branch
-../rs-datatype	https://github.com/qubit-ltd/rs-datatype.git	d536eca31db43939bde8ce0ec3503fcb5daa237f
-../rs-value	https://github.com/qubit-ltd/rs-value.git	d594b41926777497bb194e1f19c2fe546648c01e
+../rs-datatype	https://github.com/qubit-ltd/rs-datatype.git	fe4c5d61f49876c8b42e1201f9742add82987ec6
+../rs-value	https://github.com/qubit-ltd/rs-value.git	4f1260f01fd21a9996c506517889834d94f2f63c
+../rs-infra-tools	https://github.com/qubit-ltd/rs-infra-tools.git	62a62cf631bd7941813971ed317d4409517e3183
+../rs-infra-ci	https://github.com/qubit-ltd/rs-infra-ci.git	1fd520152499ccdd7447970eee5751af9375e200
