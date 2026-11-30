@@ -89,10 +89,6 @@
       "reason": "conversion module re-exports only"
     },
     {
-      "path": "src/conversion/structured_read/internal/mod.rs",
-      "reason": "private module declarations and re-exports only"
-    },
-    {
       "path": "src/error/mod.rs",
       "reason": "error module re-exports only"
     },

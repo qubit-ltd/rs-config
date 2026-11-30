@@ -28,11 +28,6 @@ use qubit_value::Value;
 use qubit_value::ValueContainer;
 use serde::Deserialize;
 
-#[test]
-fn test_utility_test_modules_are_registered() {
-    assert!(Config::new().is_empty());
-}
-
 fn set_max_interpolation_depth(config: &mut Config, max_depth: usize) {
     let options = ReadPolicy::builder_from(config.default_read_policy())
         .max_interpolation_depth(max_depth)
