@@ -37,6 +37,8 @@ use serde::de::value::MapDeserializer;
 use serde::de::value::SeqDeserializer;
 use serde::forward_to_deserialize_any;
 use serde_json::Value;
+#[cfg(feature = "time")]
+use serde_json::error::Category;
 use serde_json::from_slice;
 use serde_json::from_str;
 use serde_json::from_value;
@@ -567,22 +569,64 @@ fn test_frozen_historical_time_wire_fixtures_decode_through_both_config_entries(
     let mut malformed: Value = from_slice(V1_TIME_WIRE).unwrap();
     malformed["properties"]["wire.time"]["value"]["value"]["scalar"]["time"] = json!("01:02:03.1200");
     let malformed = to_vec(&malformed).unwrap();
-    assert!(from_slice::<Config>(&malformed).is_err());
-    assert!(Config::decode_json_slice(&malformed).is_err());
+    let ordinary_error =
+        from_slice::<Config>(&malformed).expect_err("ordinary Serde must reject excess fractional precision");
+    assert_eq!(ordinary_error.classify(), Category::Data);
+    let bounded_error =
+        Config::decode_json_slice(&malformed).expect_err("bounded decode should reject excess fractional precision");
+    assert!(
+        matches!(
+            &bounded_error,
+            ConfigWireDecodeError::Representation {
+                path,
+                reason: ConfigWireRepresentationErrorKind::InvalidValue,
+            } if path == "/properties/wire.time/value/value/scalar/time"
+        ),
+        "unexpected bounded error: {bounded_error:?}"
+    );
 
     for (type_name, invalid) in [
         ("time", "01:02:60"),
+        ("time", "23:59:60"),
         ("datetime", "2026-01-02T01:02:60"),
+        ("datetime", "2026-01-02T23:59:60"),
         ("datetime", "10000-01-02T01:02:03"),
+        ("datetime", "+10000-01-02T01:02:03"),
         ("instant", "2026-01-02T01:02:60Z"),
+        ("instant", "2026-01-02T23:59:60Z"),
         ("instant", "10000-01-02T01:02:03Z"),
+        ("instant", "+10000-01-02T01:02:03Z"),
+        ("date", "10000-01-02"),
+        ("date", "+10000-01-02"),
     ] {
-        let mut invalid_wire: Value = from_slice(V1_TIME_WIRE).unwrap();
+        let mut invalid_wire: Value = if type_name == "date" {
+            let mut config = Config::new();
+            config
+                .set("wire.date", Date::from_calendar_date(2026, Month::January, 2).unwrap())
+                .unwrap();
+            to_value(&config).unwrap()
+        } else {
+            from_slice(V1_TIME_WIRE).unwrap()
+        };
         let property = format!("wire.{type_name}");
         invalid_wire["properties"][property.as_str()]["value"]["value"]["scalar"][type_name] = json!(invalid);
         let invalid_bytes = to_vec(&invalid_wire).unwrap();
-        assert!(from_slice::<Config>(&invalid_bytes).is_err());
-        assert!(Config::decode_json_slice(&invalid_bytes).is_err());
+        let ordinary_error =
+            from_slice::<Config>(&invalid_bytes).expect_err("ordinary Serde must reject invalid temporal data");
+        assert_eq!(ordinary_error.classify(), Category::Data, "{type_name}: {invalid}");
+        let bounded_error =
+            Config::decode_json_slice(&invalid_bytes).expect_err("bounded decode must reject invalid temporal data");
+        let expected_path = format!("/properties/wire.{type_name}/value/value/scalar/{type_name}");
+        assert!(
+            matches!(
+                &bounded_error,
+                ConfigWireDecodeError::Representation {
+                    path,
+                    reason: ConfigWireRepresentationErrorKind::InvalidValue,
+                } if path == &expected_path
+            ),
+            "{type_name}: {invalid}: unexpected bounded error: {bounded_error:?}"
+        );
     }
 }
 
