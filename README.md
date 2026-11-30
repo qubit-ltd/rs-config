@@ -13,31 +13,31 @@
 
 ```toml
 [dependencies]
-qubit-config = "0.15"
+qubit-config = { version = "0.16", path = "../rs-config" }
 ```
 
 The default feature set is empty, so the core API does not enable optional file formats or rich value types. Enable only what the application needs, or use `full` for the complete optional surface:
 
 ```toml
-qubit-config = { version = "0.15", features = ["toml", "env-file"] }
+qubit-config = { version = "0.16", path = "../rs-config", features = ["toml", "env-file"] }
 ```
 
 Or use the complete optional surface:
 
 ```toml
-qubit-config = { version = "0.15", features = ["full"] }
+qubit-config = { version = "0.16", path = "../rs-config", features = ["full"] }
 ```
 
 | Feature | Adds |
 | --- | --- |
 | `bigdecimal` | `BigDecimal` values and conversion support |
-| `chrono` | Chrono date/time values and conversion support |
+| `time` | time date/time values and conversion support |
 | `num-bigint` | `BigInt` values and conversion support |
 | `url` | URL values and conversion support |
 | `env-file` | `.env` loading through `EnvFileConfigSource` and `Config::from_env_file` |
 | `toml` | TOML loading through `TomlConfigSource` and `Config::from_toml_file` |
 | `yaml` | YAML loading through `YamlConfigSource` and `Config::from_yaml_file` |
-| `rich-types` | `bigdecimal`, `chrono`, `num-bigint`, and `url` |
+| `rich-types` | `bigdecimal`, `time`, `num-bigint`, and `url` |
 | `formats` | `env-file`, `toml`, and `yaml` |
 | `full` | `rich-types` and `formats` |
 
@@ -219,7 +219,7 @@ serde_json = "1.0"
 For direct customization of conversion options, depend on the owning `qubit-datatype` crate:
 
 ```toml
-qubit-datatype = { version = "0.15", default-features = false, features = ["converter"] }
+qubit-datatype = { version = "0.16", path = "../rs-datatype", default-features = false, features = ["converter"] }
 ```
 
 ## Why This Project Exists

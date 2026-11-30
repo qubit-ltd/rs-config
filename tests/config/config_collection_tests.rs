@@ -9,19 +9,19 @@
 //
 // Covers the public `Config` API (including APIs introduced in v0.3.0).
 
-#[cfg(feature = "chrono")]
-pub(crate) use chrono::DateTime;
-#[cfg(feature = "chrono")]
-pub(crate) use chrono::NaiveDate;
-#[cfg(feature = "chrono")]
-pub(crate) use chrono::NaiveDateTime;
-#[cfg(feature = "chrono")]
-pub(crate) use chrono::NaiveTime;
-#[cfg(feature = "chrono")]
-pub(crate) use chrono::Utc;
 pub(crate) use qubit_config::Config;
 pub(crate) use qubit_config::ConfigError;
 pub(crate) use qubit_config::options::InterpolationSources;
+#[cfg(feature = "time")]
+pub(crate) use time::Date;
+#[cfg(feature = "time")]
+pub(crate) use time::Month;
+#[cfg(feature = "time")]
+pub(crate) use time::PrimitiveDateTime;
+#[cfg(feature = "time")]
+pub(crate) use time::Time;
+#[cfg(feature = "time")]
+pub(crate) use time::UtcDateTime;
 
 #[cfg(test)]
 mod test_merge_properties_transaction {
@@ -215,16 +215,16 @@ mod test_get_list {
 #[cfg(test)]
 mod test_set {
     use super::Config;
-    #[cfg(feature = "chrono")]
-    use super::DateTime;
-    #[cfg(feature = "chrono")]
-    use super::NaiveDate;
-    #[cfg(feature = "chrono")]
-    use super::NaiveDateTime;
-    #[cfg(feature = "chrono")]
-    use super::NaiveTime;
-    #[cfg(feature = "chrono")]
-    use super::Utc;
+    #[cfg(feature = "time")]
+    use super::Date;
+    #[cfg(feature = "time")]
+    use super::Month;
+    #[cfg(feature = "time")]
+    use super::PrimitiveDateTime;
+    #[cfg(feature = "time")]
+    use super::Time;
+    #[cfg(feature = "time")]
+    use super::UtcDateTime;
 
     #[test]
     fn test_set_string() {
@@ -313,7 +313,7 @@ mod test_set {
         assert_eq!(config.get::<f64>("f64").unwrap(), 3.5);
     }
 
-    #[cfg(feature = "chrono")]
+    #[cfg(feature = "time")]
     #[test]
     fn test_set_all_other_types() {
         let mut config = Config::new();
@@ -323,10 +323,10 @@ mod test_set {
         config.set("string", "test").unwrap();
         config.set("str", "test".to_string()).unwrap();
 
-        let date = NaiveDate::from_ymd_opt(2023, 12, 25).unwrap();
-        let time = NaiveTime::from_hms_opt(12, 30, 45).unwrap();
-        let datetime = DateTime::<Utc>::from_timestamp(1703505600, 0).unwrap().naive_utc();
-        let utc_datetime = DateTime::<Utc>::from_timestamp(1703505600, 0).unwrap();
+        let date = Date::from_calendar_date(2023, Month::try_from(12).unwrap(), 25).unwrap();
+        let time = Time::from_hms(12, 30, 45).unwrap();
+        let utc_datetime = UtcDateTime::from_unix_timestamp(1703505600).unwrap();
+        let datetime = PrimitiveDateTime::new(utc_datetime.date(), utc_datetime.time());
 
         config.set("date", date).unwrap();
         config.set("time", time).unwrap();
@@ -336,10 +336,10 @@ mod test_set {
         assert!(config.get::<bool>("bool").unwrap());
         assert_eq!(config.get::<char>("char").unwrap(), 'A');
         assert_eq!(config.get::<String>("string").unwrap(), "test");
-        assert_eq!(config.get::<NaiveDate>("date").unwrap(), date);
-        assert_eq!(config.get::<NaiveTime>("time").unwrap(), time);
-        assert_eq!(config.get::<NaiveDateTime>("datetime").unwrap(), datetime);
-        assert_eq!(config.get::<DateTime<Utc>>("utc_datetime").unwrap(), utc_datetime);
+        assert_eq!(config.get::<Date>("date").unwrap(), date);
+        assert_eq!(config.get::<Time>("time").unwrap(), time);
+        assert_eq!(config.get::<PrimitiveDateTime>("datetime").unwrap(), datetime);
+        assert_eq!(config.get::<UtcDateTime>("utc_datetime").unwrap(), utc_datetime);
     }
 }
 

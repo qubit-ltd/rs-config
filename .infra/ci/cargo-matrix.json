@@ -3,69 +3,123 @@
   "checks": [
     {
       "name": "minimal",
-      "commands": ["check", "test", "doc"],
+      "commands": [
+        "check",
+        "test",
+        "doc"
+      ],
       "defaultFeatures": false,
       "features": []
     },
     {
       "name": "bigdecimal",
-      "commands": ["test", "doc"],
+      "commands": [
+        "test",
+        "doc"
+      ],
       "defaultFeatures": false,
-      "features": ["bigdecimal"]
+      "features": [
+        "bigdecimal"
+      ]
     },
     {
-      "name": "chrono",
-      "commands": ["test", "doc"],
+      "name": "time",
+      "commands": [
+        "test",
+        "doc"
+      ],
       "defaultFeatures": false,
-      "features": ["chrono"]
+      "features": [
+        "time"
+      ]
     },
     {
       "name": "num-bigint",
-      "commands": ["test", "doc"],
+      "commands": [
+        "test",
+        "doc"
+      ],
       "defaultFeatures": false,
-      "features": ["num-bigint"]
+      "features": [
+        "num-bigint"
+      ]
     },
     {
       "name": "url",
-      "commands": ["test", "doc"],
+      "commands": [
+        "test",
+        "doc"
+      ],
       "defaultFeatures": false,
-      "features": ["url"]
+      "features": [
+        "url"
+      ]
     },
     {
       "name": "env-file",
-      "commands": ["test", "doc"],
+      "commands": [
+        "test",
+        "doc"
+      ],
       "defaultFeatures": false,
-      "features": ["env-file"]
+      "features": [
+        "env-file"
+      ]
     },
     {
       "name": "toml",
-      "commands": ["test", "doc"],
+      "commands": [
+        "test",
+        "doc"
+      ],
       "defaultFeatures": false,
-      "features": ["toml"]
+      "features": [
+        "toml"
+      ]
     },
     {
       "name": "yaml",
-      "commands": ["test", "doc"],
+      "commands": [
+        "test",
+        "doc"
+      ],
       "defaultFeatures": false,
-      "features": ["yaml"]
+      "features": [
+        "yaml"
+      ]
     },
     {
       "name": "rich-types",
-      "commands": ["test", "doc"],
+      "commands": [
+        "test",
+        "doc"
+      ],
       "defaultFeatures": false,
-      "features": ["rich-types"]
+      "features": [
+        "rich-types"
+      ]
     },
     {
       "name": "formats",
-      "commands": ["test", "doc"],
+      "commands": [
+        "test",
+        "doc"
+      ],
       "defaultFeatures": false,
-      "features": ["formats"]
+      "features": [
+        "formats"
+      ]
     },
     {
       "name": "full",
-      "commands": ["test", "doc"],
+      "commands": [
+        "test",
+        "doc"
+      ],
       "defaultFeatures": false,
-      "features": ["full"]
+      "features": [
+        "full"
+      ]
     }
   ]
 }

@@ -25,8 +25,8 @@ FIXTURE_MANIFEST = Path("tests/fixtures/doc_consumer/Cargo.toml")
 VALID_TOML = '''<!-- consumer-dependencies: diagnostics -->
 ```toml
 [dependencies]
-qubit-config = "0.15"
-qubit-datatype = { version = "0.15", default-features = false, features = ["converter"] }
+qubit-config = { version = "0.16", path = "../rs-config" }
+qubit-datatype = { version = "0.16", path = "../rs-datatype", default-features = false, features = ["converter"] }
 ```
 '''
 VALID_RUST = '''use qubit_config::{Config, ConfigError, ConfigErrorKind};
@@ -61,7 +61,7 @@ class DependencyBlockTests(unittest.TestCase):
                 {"doc/user_guide.md": malformed, "doc/user_guide.zh_CN.md": VALID_TOML}
             )
         )
-        missing = VALID_TOML.replace('qubit-datatype = { version = "0.15", default-features = false, features = ["converter"] }\n', '')
+        missing = VALID_TOML.replace('qubit-datatype = { version = "0.16", path = "../rs-datatype", default-features = false, features = ["converter"] }\n', '')
         self.assertTrue(
             CHECKER.validate_documents(
                 {"doc/user_guide.md": missing, "doc/user_guide.zh_CN.md": missing}
@@ -70,8 +70,8 @@ class DependencyBlockTests(unittest.TestCase):
 
     def test_extra_direct_dependency_fails_even_when_bilingual_blocks_match(self) -> None:
         unexpected = VALID_TOML.replace(
-            'qubit-config = "0.15"\n',
-            'qubit-config = "0.15"\nserde = "1"\n',
+            'qubit-config = { version = "0.16", path = "../rs-config" }\n',
+            'qubit-config = { version = "0.16", path = "../rs-config" }\nserde = "1"\n',
         )
         errors = CHECKER.validate_documents(
             {"doc/user_guide.md": unexpected, "doc/user_guide.zh_CN.md": unexpected}
@@ -80,10 +80,10 @@ class DependencyBlockTests(unittest.TestCase):
 
     def test_documented_dependency_versions_must_match_expected_values(self) -> None:
         for name, changed in (
-            ("qubit-config", VALID_TOML.replace('qubit-config = "0.15"', 'qubit-config = "0.14"')),
+            ("qubit-config", VALID_TOML.replace('version = "0.16"', 'version = "0.14"', 1)),
             (
                 "qubit-datatype",
-                VALID_TOML.replace('version = "0.15", default-features', 'version = "0.14", default-features'),
+                VALID_TOML.replace('version = "0.16", path = "../rs-datatype", default-features', 'version = "0.14", path = "../rs-datatype", default-features'),
             ),
         ):
             with self.subTest(dependency=name):
@@ -93,7 +93,7 @@ class DependencyBlockTests(unittest.TestCase):
                 self.assertTrue(any(f"{name}" in error and "expected" in error for error in errors))
 
     def test_bilingual_dependency_mismatch_fails(self) -> None:
-        changed = VALID_TOML.replace('"0.15"', '"0.14"', 1)
+        changed = VALID_TOML.replace('version = "0.16"', 'version = "0.14"', 1)
         self.assertTrue(CHECKER.validate_documents({"doc/user_guide.md": VALID_TOML, "doc/user_guide.zh_CN.md": changed}))
 
     def test_expected_versions_follow_manifest(self) -> None:
@@ -107,9 +107,10 @@ class DependencyBlockTests(unittest.TestCase):
             self.assertEqual(
                 CHECKER.expected_dependencies(root),
                 {
-                    "qubit-config": "0.16",
+                    "qubit-config": {"version": "0.16", "path": "../rs-config"},
                     "qubit-datatype": {
                         "version": "0.16",
+                        "path": "../rs-datatype",
                         "default-features": False,
                         "features": ["converter"],
                     },
@@ -125,8 +126,8 @@ class TemporaryConsumerTests(unittest.TestCase):
         fixture = root / FIXTURE_MANIFEST
         fixture.parent.mkdir(parents=True)
         (root / "Cargo.toml").write_text(
-            '[package]\nname = "qubit-config"\nversion = "0.15.2"\n'
-            '[dependencies]\nqubit-datatype = { version = "^0.15", features = ["converter"] }\n',
+            '[package]\nname = "qubit-config"\nversion = "0.16.2"\n'
+            '[dependencies]\nqubit-datatype = { version = "^0.16", features = ["converter"] }\n',
             encoding="utf-8",
         )
         fixture.write_text(CHECKER._manifest(CHECKER.expected_dependencies(root), root), encoding="utf-8")
@@ -149,8 +150,13 @@ class TemporaryConsumerTests(unittest.TestCase):
                 self.assertEqual(
                     manifest["dependencies"],
                     {
-                        **CHECKER.expected_dependencies(root),
-                        "qubit-config": {"version": "0.15", "path": str(root.resolve())},
+                        "qubit-config": {"version": "0.16", "path": str(root.resolve())},
+                        "qubit-datatype": {
+                            "version": "0.16",
+                            "path": str((root.parent / "rs-datatype").resolve()),
+                            "default-features": False,
+                            "features": ["converter"],
+                        },
                     },
                 )
                 (cwd / "Cargo.lock").write_text("generated lockfile", encoding="utf-8")
@@ -168,7 +174,7 @@ class TemporaryConsumerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = self._root_with_fixture(directory)
             manifest = root / FIXTURE_MANIFEST
-            manifest.write_text(manifest.read_text().replace('version = "0.15", path', 'version = "0.14", path'), encoding="utf-8")
+            manifest.write_text(manifest.read_text().replace('version = "0.16", path', 'version = "0.14", path', 1), encoding="utf-8")
             with patch.object(CHECKER, "ROOT", root), patch.object(CHECKER.subprocess, "run") as run:
                 errors = CHECKER.compile_document_consumers({"doc/user_guide.md": VALID_DOC, "doc/user_guide.zh_CN.md": VALID_DOC})
             self.assertTrue(any("fixture" in error.lower() and "qubit-config" in error for error in errors))

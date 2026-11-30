@@ -2,23 +2,23 @@
 
 [English](user_guide.md) | 简体中文
 
-本手册针对 `qubit-config` `0.15`。读者是需要从多个来源加载配置、以类型化方式读取配置，并在输入无效时获得可诊断错误的 Rust 应用开发者。本手册不要求业务代码绑定到某一种文件格式。
+本手册针对 `qubit-config` `0.16`。读者是需要从多个来源加载配置、以类型化方式读取配置，并在输入无效时获得可诊断错误的 Rust 应用开发者。本手册不要求业务代码绑定到某一种文件格式。
 
 ## 从 qubit-config 0.14 迁移
 
-单键参数改为使用实现 `AsRef<str>` 的值（通常是 `&str` 或 `String`）。已移除的 `ConfigName` 类型应替换为字符串键本身；需要搜索多个候选键的 API 继续使用 `ConfigNames`。将 `IntoConfigDefault` 替换为 `qubit_value::IntoValueDefault`。本 crate 不再导出旧 trait；如果应用代码显式引用新 trait，应直接依赖与本 crate 的 `0.13` 要求对齐的 `qubit-value`。
+单键参数改为使用实现 `AsRef<str>` 的值（通常是 `&str` 或 `String`）。已移除的 `ConfigName` 类型应替换为字符串键本身；需要搜索多个候选键的 API 继续使用 `ConfigNames`。将 `IntoConfigDefault` 替换为 `qubit_value::IntoValueDefault`。本 crate 不再导出旧 trait；如果应用代码显式引用新 trait，应直接依赖与本 crate 的 `0.14` 要求对齐的 `qubit-value`。
 
 跨 crate 边界传递配置类型前，先检查依赖图：
 
 ```sh
 cargo tree -d
 cargo tree -i qubit-config@0.14
-cargo tree -i qubit-config@0.15
+cargo tree -i qubit-config@0.16
 ```
 
 2026-11-03 核对的本地清单中，`rs-ioc` 将本地 `0.15` crate 声明为可选的普通依赖；`rs-http`、`rs-web`、`rs-websocket`、`rs-mime` 的普通依赖也指向本地 `0.15` crate，其中部分为可选依赖。`rs-magika` 则将相同路径和版本声明为开发依赖。这是本地清单快照，不代表下游已发布版本的依赖状态。
 
-本 crate 使用 `qubit-value` `0.13`。
+本 crate 使用 `qubit-value` `0.14`。
 
 `^0.14` 不会自动接受 `0.15`，两个版本公开的 `Config` 或 `ConfigReader` 类型也彼此不同，不能跨版本传递。如果选择器匹配多个版本，请使用 Cargo 显示的完整版本。优先使用已对齐到 `0.15` 的下游 crate。如果尚无可用版本，请保留兼容的依赖组合，或另开经授权的任务迁移下游；不要使用违反依赖约束的 `patch` 强行统一版本。
 
@@ -119,14 +119,14 @@ crate 要求 Rust `1.94` 或更高版本，并使用 edition `2024`。
 
 ```toml
 [dependencies]
-qubit-config = "0.15"
+qubit-config = { version = "0.16", path = "../rs-config" }
 ```
 
 <!-- consumer-dependencies: diagnostics -->
 ```toml
 [dependencies]
-qubit-config = "0.15"
-qubit-datatype = { version = "0.15", default-features = false, features = ["converter"] }
+qubit-config = { version = "0.16", path = "../rs-config" }
+qubit-datatype = { version = "0.16", path = "../rs-datatype", default-features = false, features = ["converter"] }
 ```
 
 诊断示例还会直接使用 `qubit-datatype`。请使这两个直接依赖的版本与 `qubit-config` 对齐，并声明应用代码使用的每个 crate：
@@ -135,20 +135,20 @@ qubit-datatype = { version = "0.15", default-features = false, features = ["conv
 
 ```toml
 # TOML 与 .env 配置源
-qubit-config = { version = "0.15", features = ["toml", "env-file"] }
+qubit-config = { version = "0.16", path = "../rs-config", features = ["toml", "env-file"] }
 ```
 
 ```toml
-# Chrono 与 URL 值
-qubit-config = { version = "0.15", features = ["chrono", "url"] }
+# time 与 URL 值
+qubit-config = { version = "0.16", path = "../rs-config", features = ["time", "url"] }
 ```
 
 ```toml
 # 所有可选值类型与格式配置源
-qubit-config = { version = "0.15", features = ["full"] }
+qubit-config = { version = "0.16", path = "../rs-config", features = ["full"] }
 ```
 
-原子可选 feature 为 `bigdecimal`、`chrono`、`num-bigint`、`url`、`env-file`、`toml` 和 `yaml`。`rich-types` 组合前四个富类型 feature；`formats` 组合三个格式 feature；`full` 同时启用两组 feature。
+原子可选 feature 为 `bigdecimal`、`time`、`num-bigint`、`url`、`env-file`、`toml` 和 `yaml`。`rich-types` 组合前四个富类型 feature；`formats` 组合三个格式 feature；`full` 同时启用两组 feature。
 
 结构化反序列化和 JSON 持久化示例还需要直接添加 Serde 依赖：
 
@@ -716,7 +716,7 @@ let maximum = reader.get_optional::<usize>("max_connections")?;
 let fallback = reader.get_or("max_connections", 1024_usize)?;
 ```
 
-这些示例使用 `qubit-config` 0.15 中提供的 API。仍使用 0.14 的调用方在跨 crate
+这些示例使用 `qubit-config` 0.16 中提供的 API。仍使用 0.14 的调用方在跨 crate
 边界传递配置类型前，应先对齐依赖版本。
 
 V1 和旧版持久化都不保存运行时默认 `ReadPolicy`。带限制的 JSON 解码和普通 Serde

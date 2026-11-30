@@ -16,14 +16,6 @@ use std::str::FromStr;
 
 #[cfg(feature = "bigdecimal")]
 use bigdecimal::BigDecimal;
-#[cfg(feature = "chrono")]
-use chrono::DateTime;
-#[cfg(feature = "chrono")]
-use chrono::NaiveDate;
-#[cfg(feature = "chrono")]
-use chrono::NaiveTime;
-#[cfg(feature = "chrono")]
-use chrono::Utc;
 #[cfg(feature = "num-bigint")]
 use num_bigint::BigInt;
 use qubit_config::ConfigError;
@@ -38,6 +30,14 @@ use qubit_value::ValueResult;
 use serde_json::Value as JsonValue;
 use serde_json::from_value;
 use serde_json::to_value;
+#[cfg(feature = "time")]
+use time::Date;
+#[cfg(feature = "time")]
+use time::Month;
+#[cfg(feature = "time")]
+use time::Time;
+#[cfg(feature = "time")]
+use time::UtcDateTime;
 
 // ============================================================================
 // Property Basic Method Tests
@@ -964,57 +964,60 @@ fn test_property_string_set() {
 // ============================================================================
 
 #[test]
-#[cfg(feature = "chrono")]
+#[cfg(feature = "time")]
 fn test_property_date_get() {
     let mut prop = new_unset_int32_property("test");
-    let date1 = NaiveDate::from_ymd_opt(2023, 1, 1).unwrap();
-    let date2 = NaiveDate::from_ymd_opt(2023, 2, 1).unwrap();
-    let date3 = NaiveDate::from_ymd_opt(2023, 3, 1).unwrap();
+    let date1 = Date::from_calendar_date(2023, Month::try_from(1).unwrap(), 1).unwrap();
+    let date2 = Date::from_calendar_date(2023, Month::try_from(2).unwrap(), 1).unwrap();
+    let date3 = Date::from_calendar_date(2023, Month::try_from(3).unwrap(), 1).unwrap();
     prop.set_value(MultiValues::Date(vec![date1, date2, date3]));
 
-    let values = prop.get_list::<NaiveDate>().unwrap();
+    let values = prop.get_list::<Date>().unwrap();
     assert_eq!(values, vec![date1, date2, date3]);
 }
 
 #[test]
-#[cfg(feature = "chrono")]
+#[cfg(feature = "time")]
 fn test_property_date_get_first() {
     let mut prop = new_unset_int32_property("test");
-    let date1 = NaiveDate::from_ymd_opt(2023, 1, 1).unwrap();
-    let date2 = NaiveDate::from_ymd_opt(2023, 2, 1).unwrap();
+    let date1 = Date::from_calendar_date(2023, Month::try_from(1).unwrap(), 1).unwrap();
+    let date2 = Date::from_calendar_date(2023, Month::try_from(2).unwrap(), 1).unwrap();
     prop.set_value(MultiValues::Date(vec![date1, date2]));
 
-    let first = prop.get::<NaiveDate>().unwrap();
-    assert_eq!(first, NaiveDate::from_ymd_opt(2023, 1, 1).unwrap());
+    let first = prop.get::<Date>().unwrap();
+    assert_eq!(
+        first,
+        Date::from_calendar_date(2023, Month::try_from(1).unwrap(), 1).unwrap()
+    );
 }
 
 #[test]
-#[cfg(feature = "chrono")]
+#[cfg(feature = "time")]
 fn test_property_date_add() {
     let mut prop = new_unset_int32_property("test");
-    let date1 = NaiveDate::from_ymd_opt(2023, 1, 1).unwrap();
+    let date1 = Date::from_calendar_date(2023, Month::try_from(1).unwrap(), 1).unwrap();
     prop.set_value(MultiValues::Date(vec![date1]));
 
-    let date2 = NaiveDate::from_ymd_opt(2023, 2, 1).unwrap();
-    let date3 = NaiveDate::from_ymd_opt(2023, 3, 1).unwrap();
+    let date2 = Date::from_calendar_date(2023, Month::try_from(2).unwrap(), 1).unwrap();
+    let date3 = Date::from_calendar_date(2023, Month::try_from(3).unwrap(), 1).unwrap();
     prop.add(date2).unwrap();
     prop.add(date3).unwrap();
 
-    let values = prop.get_list::<NaiveDate>().unwrap();
+    let values = prop.get_list::<Date>().unwrap();
     assert_eq!(values, vec![date1, date2, date3]);
 }
 
 #[test]
-#[cfg(feature = "chrono")]
+#[cfg(feature = "time")]
 fn test_property_date_set() {
     let mut prop = new_unset_int32_property("test");
-    let date1 = NaiveDate::from_ymd_opt(2023, 1, 1).unwrap();
-    let date2 = NaiveDate::from_ymd_opt(2023, 2, 1).unwrap();
+    let date1 = Date::from_calendar_date(2023, Month::try_from(1).unwrap(), 1).unwrap();
+    let date2 = Date::from_calendar_date(2023, Month::try_from(2).unwrap(), 1).unwrap();
     prop.set_value(MultiValues::Date(vec![date1, date2]));
 
-    let new_date = NaiveDate::from_ymd_opt(2023, 12, 31).unwrap();
+    let new_date = Date::from_calendar_date(2023, Month::try_from(12).unwrap(), 31).unwrap();
     prop.set(new_date);
-    let values = prop.get_list::<NaiveDate>().unwrap();
+    let values = prop.get_list::<Date>().unwrap();
     assert_eq!(values, vec![new_date]);
 }
 
@@ -1023,57 +1026,57 @@ fn test_property_date_set() {
 // ============================================================================
 
 #[test]
-#[cfg(feature = "chrono")]
+#[cfg(feature = "time")]
 fn test_property_time_get() {
     let mut prop = new_unset_int32_property("test");
-    let time1 = NaiveTime::from_hms_opt(10, 30, 0).unwrap();
-    let time2 = NaiveTime::from_hms_opt(14, 45, 30).unwrap();
-    let time3 = NaiveTime::from_hms_opt(18, 0, 0).unwrap();
+    let time1 = Time::from_hms(10, 30, 0).unwrap();
+    let time2 = Time::from_hms(14, 45, 30).unwrap();
+    let time3 = Time::from_hms(18, 0, 0).unwrap();
     prop.set_value(MultiValues::Time(vec![time1, time2, time3]));
 
-    let values = prop.get_list::<NaiveTime>().unwrap();
+    let values = prop.get_list::<Time>().unwrap();
     assert_eq!(values, vec![time1, time2, time3]);
 }
 
 #[test]
-#[cfg(feature = "chrono")]
+#[cfg(feature = "time")]
 fn test_property_time_get_first() {
     let mut prop = new_unset_int32_property("test");
-    let time1 = NaiveTime::from_hms_opt(10, 30, 0).unwrap();
-    let time2 = NaiveTime::from_hms_opt(14, 45, 30).unwrap();
+    let time1 = Time::from_hms(10, 30, 0).unwrap();
+    let time2 = Time::from_hms(14, 45, 30).unwrap();
     prop.set_value(MultiValues::Time(vec![time1, time2]));
 
-    let first = prop.get::<NaiveTime>().unwrap();
-    assert_eq!(first, NaiveTime::from_hms_opt(10, 30, 0).unwrap());
+    let first = prop.get::<Time>().unwrap();
+    assert_eq!(first, Time::from_hms(10, 30, 0).unwrap());
 }
 
 #[test]
-#[cfg(feature = "chrono")]
+#[cfg(feature = "time")]
 fn test_property_time_add() {
     let mut prop = new_unset_int32_property("test");
-    let time1 = NaiveTime::from_hms_opt(10, 30, 0).unwrap();
+    let time1 = Time::from_hms(10, 30, 0).unwrap();
     prop.set_value(MultiValues::Time(vec![time1]));
 
-    let time2 = NaiveTime::from_hms_opt(14, 45, 30).unwrap();
-    let time3 = NaiveTime::from_hms_opt(18, 0, 0).unwrap();
+    let time2 = Time::from_hms(14, 45, 30).unwrap();
+    let time3 = Time::from_hms(18, 0, 0).unwrap();
     prop.add(time2).unwrap();
     prop.add(time3).unwrap();
 
-    let values = prop.get_list::<NaiveTime>().unwrap();
+    let values = prop.get_list::<Time>().unwrap();
     assert_eq!(values, vec![time1, time2, time3]);
 }
 
 #[test]
-#[cfg(feature = "chrono")]
+#[cfg(feature = "time")]
 fn test_property_time_set() {
     let mut prop = new_unset_int32_property("test");
-    let time1 = NaiveTime::from_hms_opt(10, 30, 0).unwrap();
-    let time2 = NaiveTime::from_hms_opt(14, 45, 30).unwrap();
+    let time1 = Time::from_hms(10, 30, 0).unwrap();
+    let time2 = Time::from_hms(14, 45, 30).unwrap();
     prop.set_value(MultiValues::Time(vec![time1, time2]));
 
-    let new_time = NaiveTime::from_hms_opt(23, 59, 59).unwrap();
+    let new_time = Time::from_hms(23, 59, 59).unwrap();
     prop.set(new_time);
-    let values = prop.get_list::<NaiveTime>().unwrap();
+    let values = prop.get_list::<Time>().unwrap();
     assert_eq!(values, vec![new_time]);
 }
 
@@ -1082,57 +1085,57 @@ fn test_property_time_set() {
 // ============================================================================
 
 #[test]
-#[cfg(feature = "chrono")]
+#[cfg(feature = "time")]
 fn test_property_instant_get() {
     let mut prop = new_unset_int32_property("test");
-    let instant1 = DateTime::from_timestamp(1672531200, 0).unwrap();
-    let instant2 = DateTime::from_timestamp(1672617600, 0).unwrap();
-    let instant3 = DateTime::from_timestamp(1672704000, 0).unwrap();
+    let instant1 = UtcDateTime::from_unix_timestamp(1672531200).unwrap();
+    let instant2 = UtcDateTime::from_unix_timestamp(1672617600).unwrap();
+    let instant3 = UtcDateTime::from_unix_timestamp(1672704000).unwrap();
     prop.set_value(MultiValues::Instant(vec![instant1, instant2, instant3]));
 
-    let values = prop.get_list::<DateTime<Utc>>().unwrap();
+    let values = prop.get_list::<UtcDateTime>().unwrap();
     assert_eq!(values, vec![instant1, instant2, instant3]);
 }
 
 #[test]
-#[cfg(feature = "chrono")]
+#[cfg(feature = "time")]
 fn test_property_instant_get_first() {
     let mut prop = new_unset_int32_property("test");
-    let instant1 = DateTime::from_timestamp(1672531200, 0).unwrap();
-    let instant2 = DateTime::from_timestamp(1672617600, 0).unwrap();
+    let instant1 = UtcDateTime::from_unix_timestamp(1672531200).unwrap();
+    let instant2 = UtcDateTime::from_unix_timestamp(1672617600).unwrap();
     prop.set_value(MultiValues::Instant(vec![instant1, instant2]));
 
-    let first = prop.get::<DateTime<Utc>>().unwrap();
-    assert_eq!(first, DateTime::from_timestamp(1672531200, 0).unwrap());
+    let first = prop.get::<UtcDateTime>().unwrap();
+    assert_eq!(first, UtcDateTime::from_unix_timestamp(1672531200).unwrap());
 }
 
 #[test]
-#[cfg(feature = "chrono")]
+#[cfg(feature = "time")]
 fn test_property_instant_add() {
     let mut prop = new_unset_int32_property("test");
-    let instant1 = DateTime::from_timestamp(1672531200, 0).unwrap();
+    let instant1 = UtcDateTime::from_unix_timestamp(1672531200).unwrap();
     prop.set_value(MultiValues::Instant(vec![instant1]));
 
-    let instant2 = DateTime::from_timestamp(1672617600, 0).unwrap();
-    let instant3 = DateTime::from_timestamp(1672704000, 0).unwrap();
+    let instant2 = UtcDateTime::from_unix_timestamp(1672617600).unwrap();
+    let instant3 = UtcDateTime::from_unix_timestamp(1672704000).unwrap();
     prop.add(instant2).unwrap();
     prop.add(instant3).unwrap();
 
-    let values = prop.get_list::<DateTime<Utc>>().unwrap();
+    let values = prop.get_list::<UtcDateTime>().unwrap();
     assert_eq!(values, vec![instant1, instant2, instant3]);
 }
 
 #[test]
-#[cfg(feature = "chrono")]
+#[cfg(feature = "time")]
 fn test_property_instant_set() {
     let mut prop = new_unset_int32_property("test");
-    let instant1 = DateTime::from_timestamp(1672531200, 0).unwrap();
-    let instant2 = DateTime::from_timestamp(1672617600, 0).unwrap();
+    let instant1 = UtcDateTime::from_unix_timestamp(1672531200).unwrap();
+    let instant2 = UtcDateTime::from_unix_timestamp(1672617600).unwrap();
     prop.set_value(MultiValues::Instant(vec![instant1, instant2]));
 
-    let new_instant = DateTime::from_timestamp(1672790400, 0).unwrap();
+    let new_instant = UtcDateTime::from_unix_timestamp(1672790400).unwrap();
     prop.set(new_instant);
-    let values = prop.get_list::<DateTime<Utc>>().unwrap();
+    let values = prop.get_list::<UtcDateTime>().unwrap();
     assert_eq!(values, vec![new_instant]);
 }
 

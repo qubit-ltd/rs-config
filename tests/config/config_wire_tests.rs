@@ -44,6 +44,8 @@ use serde_json::json;
 use serde_json::to_string;
 use serde_json::to_value;
 use serde_json::to_vec;
+#[cfg(feature = "time")]
+use time::UtcDateTime;
 
 const LEGACY_PROPERTY_WIRE: &[u8] = include_bytes!("../fixtures/config-wire-legacy.json");
 const V1_PROPERTY_WIRE: &[u8] = include_bytes!("../fixtures/config-wire-v1.json");
@@ -305,7 +307,7 @@ fn test_independently_constructed_config_encodes_complete_v1_wire() {
 
 // Frozen from the RSC-003 design's documented V1 payloads, not a historical
 // serializer run or test-time output.
-#[cfg(all(feature = "bigdecimal", feature = "chrono", feature = "num-bigint", feature = "url"))]
+#[cfg(all(feature = "bigdecimal", feature = "time", feature = "num-bigint", feature = "url"))]
 #[test]
 fn test_frozen_rich_wire_preserves_exact_values() {
     let legacy = include_bytes!("../fixtures/config-wire-legacy-rich.json").as_slice();
@@ -325,8 +327,8 @@ fn test_frozen_rich_wire_preserves_exact_values() {
                 "18446744073709551616".parse::<num_bigint::BigInt>().unwrap(),
             );
             assert_eq!(
-                config.get::<chrono::DateTime<chrono::Utc>>("rich.instant").unwrap(),
-                "2026-01-02T03:04:05Z".parse::<chrono::DateTime<chrono::Utc>>().unwrap(),
+                config.get::<UtcDateTime>("rich.instant").unwrap(),
+                UtcDateTime::parse("2026-01-02T03:04:05Z", &time::format_description::well_known::Rfc3339).unwrap(),
             );
             assert_eq!(
                 config.get::<url::Url>("rich.url").unwrap(),

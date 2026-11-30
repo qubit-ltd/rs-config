@@ -12,18 +12,18 @@ use std::time::Duration;
 
 #[cfg(feature = "bigdecimal")]
 use bigdecimal::BigDecimal;
-#[cfg(feature = "chrono")]
-use chrono::DateTime;
-#[cfg(feature = "chrono")]
-use chrono::NaiveDate;
-#[cfg(feature = "chrono")]
-use chrono::NaiveDateTime;
-#[cfg(feature = "chrono")]
-use chrono::NaiveTime;
-#[cfg(feature = "chrono")]
-use chrono::Utc;
 #[cfg(feature = "num-bigint")]
 use num_bigint::BigInt;
+#[cfg(feature = "time")]
+use time::Date;
+#[cfg(feature = "time")]
+use time::Month;
+#[cfg(feature = "time")]
+use time::PrimitiveDateTime;
+#[cfg(feature = "time")]
+use time::Time;
+#[cfg(feature = "time")]
+use time::UtcDateTime;
 #[cfg(feature = "url")]
 use url::Url;
 
@@ -324,48 +324,52 @@ fn test_deserialize_big_decimal() {
     assert_eq!(s.val, serde_json::json!("3.14159265358979"));
 }
 
-#[cfg(feature = "chrono")]
+#[cfg(feature = "time")]
 #[test]
 fn test_deserialize_datetime() {
     for (input, expected) in [
         ("2026-04-09 12:00:00", "2026-04-09T12:00:00"),
         ("2026-04-09 12:00:00.123", "2026-04-09T12:00:00.123"),
     ] {
-        let dt = NaiveDateTime::parse_from_str(input, "%Y-%m-%d %H:%M:%S%.f").unwrap();
+        let dt = PrimitiveDateTime::parse(
+            &input.replace(" ", "T"),
+            &time::format_description::well_known::Iso8601::DEFAULT,
+        )
+        .unwrap();
         let config = config_with_value("x.val", Value::DateTime(dt));
         let s: AnyStruct = config.deserialize("x").unwrap();
         assert_eq!(s.val, serde_json::json!(expected));
     }
 }
 
-#[cfg(feature = "chrono")]
+#[cfg(feature = "time")]
 #[test]
 fn test_deserialize_date() {
-    let d = NaiveDate::from_ymd_opt(2026, 4, 9).unwrap();
+    let d = Date::from_calendar_date(2026, Month::try_from(4).unwrap(), 9).unwrap();
     let config = config_with_value("x.val", Value::Date(d));
     let s: AnyStruct = config.deserialize("x").unwrap();
     assert_eq!(s.val, serde_json::json!("2026-04-09"));
 }
 
-#[cfg(feature = "chrono")]
+#[cfg(feature = "time")]
 #[test]
 fn test_deserialize_time() {
     for (millis, expected) in [(0, "12:00:00"), (123, "12:00:00.123")] {
-        let time = NaiveTime::from_hms_milli_opt(12, 0, 0, millis).unwrap();
+        let time = Time::from_hms_milli(12, 0, 0, millis).unwrap();
         let config = config_with_value("x.val", Value::Time(time));
         let s: AnyStruct = config.deserialize("x").unwrap();
         assert_eq!(s.val, serde_json::json!(expected));
     }
 }
 
-#[cfg(feature = "chrono")]
+#[cfg(feature = "time")]
 #[test]
 fn test_deserialize_instant() {
     for (input, expected) in [
         ("2026-04-09T12:00:00Z", "2026-04-09T12:00:00+00:00"),
         ("2026-04-09T12:00:00.123Z", "2026-04-09T12:00:00.123+00:00"),
     ] {
-        let instant: DateTime<Utc> = DateTime::parse_from_rfc3339(input).unwrap().into();
+        let instant: UtcDateTime = UtcDateTime::parse(input, &time::format_description::well_known::Rfc3339).unwrap();
         let config = config_with_value("x.val", Value::Instant(instant));
         let s: AnyStruct = config.deserialize("x").unwrap();
         assert_eq!(s.val, serde_json::json!(expected));

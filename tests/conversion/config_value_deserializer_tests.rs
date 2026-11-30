@@ -2269,17 +2269,6 @@ fn test_standard_duration_requires_its_actual_serde_structure() {
         std::time::Duration::new(2, 3)
     );
 }
-#[cfg(feature = "chrono")]
-#[test]
-fn test_chrono_targets_receive_their_requested_string_representation() {
-    let mut config = Config::new();
-    let date = chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
-    config.set("date", date).unwrap();
-    assert_eq!(
-        deserialize_with_options::<chrono::NaiveDate>(&config, "date", false, true).unwrap(),
-        date
-    );
-}
 #[cfg(feature = "bigdecimal")]
 #[test]
 fn test_bigdecimal_target_accepts_the_natural_rich_text() {

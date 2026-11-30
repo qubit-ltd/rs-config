@@ -378,13 +378,13 @@ impl<'a> PreparedInputBudget<'a> {
                     .map_err(|error| budget_error(visit, error))?;
                 self.display(&value, false, visit)
             }
-            #[cfg(feature = "chrono")]
+            #[cfg(feature = "time")]
             ValueRef::Date(value) => self.display(&value, false, visit),
-            #[cfg(feature = "chrono")]
+            #[cfg(feature = "time")]
             ValueRef::Time(value) => self.display(&value, false, visit),
-            #[cfg(feature = "chrono")]
+            #[cfg(feature = "time")]
             ValueRef::DateTime(value) => self.display(&value, false, visit),
-            #[cfg(feature = "chrono")]
+            #[cfg(feature = "time")]
             ValueRef::Instant(value) => self.display(&value, false, visit),
             #[cfg(feature = "url")]
             ValueRef::Url(value) => self.display(&value, false, visit),

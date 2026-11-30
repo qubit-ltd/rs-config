@@ -13,10 +13,6 @@ use std::time::Duration;
 
 #[cfg(feature = "bigdecimal")]
 use bigdecimal::BigDecimal;
-#[cfg(feature = "chrono")]
-use chrono::NaiveDate;
-#[cfg(feature = "chrono")]
-use chrono::NaiveDateTime;
 #[cfg(feature = "num-bigint")]
 use num_bigint::BigInt;
 use qubit_config::Config;
@@ -32,6 +28,16 @@ use qubit_datatype::ConversionOperationLimits;
 use qubit_datatype::DataType;
 use qubit_datatype::InvalidValueReason;
 use qubit_datatype::NumericConversionPolicy;
+#[cfg(feature = "time")]
+use time::Date;
+#[cfg(feature = "time")]
+use time::Month;
+#[cfg(feature = "time")]
+use time::PrimitiveDateTime;
+#[cfg(feature = "time")]
+use time::Time;
+#[cfg(feature = "time")]
+use time::UtcDateTime;
 
 #[derive(Debug, PartialEq)]
 /// Custom conversion fixture that observes interpolation state in its parse
@@ -162,19 +168,24 @@ fn test_from_config_preserves_typed_vector_values() {
     assert_eq!(config.get::<Vec<Duration>>("durations").unwrap(), durations,);
 }
 
-/// Test chrono vectors preserve their original representations.
-#[cfg(feature = "chrono")]
+/// Test time vectors preserve their original representations.
+#[cfg(feature = "time")]
 #[test]
-fn test_from_config_preserves_chrono_vector_values() {
-    let dates = vec![NaiveDate::from_ymd_opt(2026, 7, 13).unwrap()];
-    let datetimes =
-        vec![NaiveDateTime::parse_from_str("2026-07-13T01:02:03.123456789", "%Y-%m-%dT%H:%M:%S%.f").unwrap()];
+fn test_from_config_preserves_time_vector_values() {
+    let dates = vec![Date::from_calendar_date(2026, Month::try_from(7).unwrap(), 13).unwrap()];
+    let datetimes = vec![
+        PrimitiveDateTime::parse(
+            "2026-07-13T01:02:03.123456789",
+            &time::format_description::well_known::Iso8601::DEFAULT,
+        )
+        .unwrap(),
+    ];
     let mut config = Config::new();
     config.set("dates", dates.clone()).unwrap();
     config.set("datetimes", datetimes.clone()).unwrap();
 
-    assert_eq!(config.get::<Vec<NaiveDate>>("dates").unwrap(), dates);
-    assert_eq!(config.get::<Vec<NaiveDateTime>>("datetimes").unwrap(), datetimes,);
+    assert_eq!(config.get::<Vec<Date>>("dates").unwrap(), dates);
+    assert_eq!(config.get::<Vec<PrimitiveDateTime>>("datetimes").unwrap(), datetimes,);
 }
 
 /// Test big integer vectors preserve their original representations.
@@ -428,4 +439,44 @@ fn test_delegated_string_conversion_interpolates_replacement_collection_first_it
         config.get_interpolated::<ReplacementStringCollection>("value").unwrap(),
         ReplacementStringCollection("resolved".to_owned())
     );
+}
+
+#[cfg(feature = "time")]
+#[test]
+fn test_from_config_time_targets_strict_text_offset_and_errors() {
+    let date = Date::from_calendar_date(2026, Month::September, 10).unwrap();
+    let time = Time::from_hms_nano(12, 34, 56, 789_000_000).unwrap();
+    let datetime = PrimitiveDateTime::new(date, time);
+    let instant = UtcDateTime::parse(
+        "2026-09-10T12:34:56.789Z",
+        &time::format_description::well_known::Rfc3339,
+    )
+    .unwrap();
+    let mut config = Config::new();
+    config.set("date_typed", date).unwrap();
+    config.set("time_typed", time).unwrap();
+    config.set("datetime_typed", datetime).unwrap();
+    config.set("instant_typed", instant).unwrap();
+    assert_eq!(config.get_strict::<Date>("date_typed").unwrap(), date);
+    assert_eq!(config.get_strict::<Time>("time_typed").unwrap(), time);
+    assert_eq!(
+        config.get_strict::<PrimitiveDateTime>("datetime_typed").unwrap(),
+        datetime
+    );
+    assert_eq!(config.get_strict::<UtcDateTime>("instant_typed").unwrap(), instant);
+
+    config.set("date_text", "2026-09-10").unwrap();
+    config.set("time_text", "12:34:56.789").unwrap();
+    config.set("datetime_text", "2026-09-10T12:34:56.789").unwrap();
+    config.set("instant_text", "2026-09-10T14:34:56.789+02:00").unwrap();
+    assert_eq!(config.get::<Date>("date_text").unwrap(), date);
+    assert_eq!(config.get::<Time>("time_text").unwrap(), time);
+    assert_eq!(config.get::<PrimitiveDateTime>("datetime_text").unwrap(), datetime);
+    assert_eq!(config.get::<UtcDateTime>("instant_text").unwrap(), instant);
+
+    config.set("invalid_date", "2026-02-30").unwrap();
+    config.set("invalid_instant", "not-an-instant").unwrap();
+    assert!(config.get::<Date>("invalid_date").is_err());
+    assert!(config.get::<UtcDateTime>("invalid_instant").is_err());
+    assert!(config.get::<Date>("missing_date").is_err());
 }

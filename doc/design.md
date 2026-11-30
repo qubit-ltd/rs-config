@@ -2,7 +2,7 @@
 
 [Simplified Chinese](design.zh_CN.md) | English
 
-This document describes the implemented architecture of `qubit-config` `0.15`.
+This document describes the implemented architecture of `qubit-config` `0.16`.
 Public API documentation and tests remain authoritative for individual calls and
 edge cases.
 
@@ -418,7 +418,7 @@ without optional features.
 
 | Feature | Boundary |
 | --- | --- |
-| `bigdecimal`, `chrono`, `num-bigint`, `url` | Enable the corresponding rich value and conversion support |
+| `bigdecimal`, `time`, `num-bigint`, `url` | Enable the corresponding rich value and conversion support |
 | `env-file`, `toml`, `yaml` | Enable the corresponding format source and convenience constructor |
 | `rich-types` | Enables all four rich-value features |
 | `formats` | Enables all three optional format sources |
@@ -446,7 +446,7 @@ schema DSL. Error enums are non-exhaustive; downstream logic should branch on
 
 See the user guide's [qubit-config 0.14 migration steps](user_guide.md#migrating-from-qubit-config-014)
 before upgrading downstream crates. A dependency graph may contain both 0.14
-and 0.15. Public `Config` and `ConfigReader` types from different versions
+and 0.16. Public `Config` and `ConfigReader` types from different versions
 cannot be passed across those boundaries. For the dated local manifest
 snapshot, see the [migration section of the user guide](user_guide.md#migrating-from-qubit-config-014).
 

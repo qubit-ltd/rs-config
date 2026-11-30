@@ -2,7 +2,7 @@
 
 [English](design.md) | 简体中文
 
-本文描述 `qubit-config` `0.15` 已实现的架构。单个调用及其边界行为仍以公共
+本文描述 `qubit-config` `0.16` 已实现的架构。单个调用及其边界行为仍以公共
 API 文档和测试为准。
 
 ## 稳定核心
@@ -292,7 +292,7 @@ cargo run --locked --example config_source_resource_probe --features formats -- 
 
 | Feature | 边界 |
 | --- | --- |
-| `bigdecimal`、`chrono`、`num-bigint`、`url` | 启用对应富类型及其转换支持 |
+| `bigdecimal`、`time`、`num-bigint`、`url` | 启用对应富类型及其转换支持 |
 | `env-file`、`toml`、`yaml` | 启用对应格式配置源和便捷构造函数 |
 | `rich-types` | 启用全部四个富类型 feature |
 | `formats` | 启用全部三个可选格式配置源 |
@@ -315,7 +315,7 @@ cargo run --locked --example config_source_resource_probe --features formats -- 
 
 ### 迁移说明
 
-升级下游 crate 前，请先阅读[从 qubit-config 0.14 迁移](user_guide.zh_CN.md#从-qubit-config-014-迁移)。当前依赖图可能同时包含 0.14 与 0.15；两个版本公开的 `Config`、`ConfigReader` 类型不同，不能跨版本互传。具体本地依赖约束以用户指南中的核对结果为准。
+升级下游 crate 前，请先阅读[从 qubit-config 0.14 迁移](user_guide.zh_CN.md#从-qubit-config-014-迁移)。当前依赖图可能同时包含 0.14 与 0.16；两个版本公开的 `Config`、`ConfigReader` 类型不同，不能跨版本互传。具体本地依赖约束以用户指南中的核对结果为准。
 
 升级时应检查 TOML/YAML 中作为 mapping 成员名使用的空键或无效点分键；这些输入现在会在
 递归前作为来源解析错误拒绝，而合法空对象仍可用。环境变量名称归一化后若发生冲突，错误仍是

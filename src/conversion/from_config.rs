@@ -12,16 +12,6 @@ use std::time::Duration;
 
 #[cfg(feature = "bigdecimal")]
 use bigdecimal::BigDecimal;
-#[cfg(feature = "chrono")]
-use chrono::DateTime;
-#[cfg(feature = "chrono")]
-use chrono::NaiveDate;
-#[cfg(feature = "chrono")]
-use chrono::NaiveDateTime;
-#[cfg(feature = "chrono")]
-use chrono::NaiveTime;
-#[cfg(feature = "chrono")]
-use chrono::Utc;
 #[cfg(feature = "num-bigint")]
 use num_bigint::BigInt;
 use qubit_datatype::ConversionSession;
@@ -35,6 +25,14 @@ use qubit_value::ValueContainer;
 use qubit_value::ValueError;
 use qubit_value::ValueRef;
 use serde_json::Value as JsonValue;
+#[cfg(feature = "time")]
+use time::Date;
+#[cfg(feature = "time")]
+use time::PrimitiveDateTime;
+#[cfg(feature = "time")]
+use time::Time;
+#[cfg(feature = "time")]
+use time::UtcDateTime;
 #[cfg(feature = "url")]
 use url::Url;
 
@@ -314,8 +312,8 @@ impl FromConfig for usize {
     }
 }
 
-#[cfg(feature = "chrono")]
-impl_from_config_via_value!(NaiveDate, NaiveTime, NaiveDateTime, DateTime<Utc>);
+#[cfg(feature = "time")]
+impl_from_config_via_value!(Date, Time, PrimitiveDateTime, UtcDateTime);
 
 #[cfg(feature = "url")]
 impl_from_config_via_value!(Url);

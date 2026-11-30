@@ -36,7 +36,7 @@ fn test_crate_public_modules_are_reachable() {
 fn test_readmes_use_current_dependency_and_safe_examples() {
     for (name, readme) in [("README.md", README), ("README.zh_CN.md", README_ZH_CN)] {
         assert!(
-            readme.contains("qubit-datatype = { version = \"0.15\""),
+            readme.contains("qubit-datatype = { version = \"0.16\""),
             "{name} must use the current qubit-datatype dependency"
         );
         assert!(

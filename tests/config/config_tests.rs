@@ -9,16 +9,6 @@
 //
 // Covers the public `Config` API (including APIs introduced in v0.3.0).
 
-#[cfg(feature = "chrono")]
-use chrono::DateTime;
-#[cfg(feature = "chrono")]
-use chrono::NaiveDate;
-#[cfg(feature = "chrono")]
-use chrono::NaiveDateTime;
-#[cfg(feature = "chrono")]
-use chrono::NaiveTime;
-#[cfg(feature = "chrono")]
-use chrono::Utc;
 use qubit_config::Config;
 use qubit_config::ConfigBuilder;
 use qubit_config::ConfigError;
@@ -26,6 +16,16 @@ use qubit_config::ConfigReader;
 use qubit_config::options::InterpolationSources;
 use qubit_config::options::ReadPolicy;
 use qubit_value::MultiValues;
+#[cfg(feature = "time")]
+use time::Date;
+#[cfg(feature = "time")]
+use time::Month;
+#[cfg(feature = "time")]
+use time::PrimitiveDateTime;
+#[cfg(feature = "time")]
+use time::Time;
+#[cfg(feature = "time")]
+use time::UtcDateTime;
 
 /// Creates a test configuration object
 fn create_test_config() -> Config {
@@ -581,16 +581,16 @@ mod test_keys {
 mod test_get {
     use super::Config;
     use super::ConfigError;
-    #[cfg(feature = "chrono")]
-    use super::DateTime;
-    #[cfg(feature = "chrono")]
-    use super::NaiveDate;
-    #[cfg(feature = "chrono")]
-    use super::NaiveDateTime;
-    #[cfg(feature = "chrono")]
-    use super::NaiveTime;
-    #[cfg(feature = "chrono")]
-    use super::Utc;
+    #[cfg(feature = "time")]
+    use super::Date;
+    #[cfg(feature = "time")]
+    use super::Month;
+    #[cfg(feature = "time")]
+    use super::PrimitiveDateTime;
+    #[cfg(feature = "time")]
+    use super::Time;
+    #[cfg(feature = "time")]
+    use super::UtcDateTime;
 
     // String type tests
     #[test]
@@ -766,43 +766,44 @@ mod test_get {
     }
 
     // Date and time type tests
-    #[cfg(feature = "chrono")]
+    #[cfg(feature = "time")]
     #[test]
     fn test_get_naive_date() {
         let mut config = Config::new();
-        let date = NaiveDate::from_ymd_opt(2023, 12, 25).unwrap();
+        let date = Date::from_calendar_date(2023, Month::try_from(12).unwrap(), 25).unwrap();
         config.set("test", date).unwrap();
-        let value: NaiveDate = config.get("test").unwrap();
+        let value: Date = config.get("test").unwrap();
         assert_eq!(value, date);
     }
 
-    #[cfg(feature = "chrono")]
+    #[cfg(feature = "time")]
     #[test]
     fn test_get_naive_time() {
         let mut config = Config::new();
-        let time = NaiveTime::from_hms_opt(12, 30, 45).unwrap();
+        let time = Time::from_hms(12, 30, 45).unwrap();
         config.set("test", time).unwrap();
-        let value: NaiveTime = config.get("test").unwrap();
+        let value: Time = config.get("test").unwrap();
         assert_eq!(value, time);
     }
 
-    #[cfg(feature = "chrono")]
+    #[cfg(feature = "time")]
     #[test]
     fn test_get_naive_datetime() {
         let mut config = Config::new();
-        let datetime = DateTime::<Utc>::from_timestamp(1703505600, 0).unwrap().naive_utc();
+        let instant = UtcDateTime::from_unix_timestamp(1703505600).unwrap();
+        let datetime = PrimitiveDateTime::new(instant.date(), instant.time());
         config.set("test", datetime).unwrap();
-        let value: NaiveDateTime = config.get("test").unwrap();
+        let value: PrimitiveDateTime = config.get("test").unwrap();
         assert_eq!(value, datetime);
     }
 
-    #[cfg(feature = "chrono")]
+    #[cfg(feature = "time")]
     #[test]
     fn test_get_datetime_utc() {
         let mut config = Config::new();
-        let datetime = DateTime::<Utc>::from_timestamp(1703505600, 0).unwrap();
+        let datetime = UtcDateTime::from_unix_timestamp(1703505600).unwrap();
         config.set("test", datetime).unwrap();
-        let value: DateTime<Utc> = config.get("test").unwrap();
+        let value: UtcDateTime = config.get("test").unwrap();
         assert_eq!(value, datetime);
     }
 

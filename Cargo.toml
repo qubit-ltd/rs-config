@@ -1,6 +1,6 @@
 [package]
 name = "qubit-config"
-version = "0.15.5"
+version = "0.16.0"
 edition = "2024"
 rust-version = "1.94"
 authors = ["Haixing Hu <starfish.hu@gmail.com>"]
@@ -49,22 +49,22 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage)'] }
 [features]
 default = []
 bigdecimal = ["dep:bigdecimal", "qubit-value/big-decimal"]
-chrono = ["dep:chrono", "qubit-value/chrono"]
+time = ["dep:time", "qubit-value/time"]
 num-bigint = ["dep:num-bigint", "qubit-value/big-integer"]
 url = ["dep:url", "qubit-value/url"]
 env-file = ["dep:dotenvy"]
 toml = ["dep:toml", "dep:toml_parser"]
 yaml = ["dep:serde_norway", "dep:yaml-rust2"]
-rich-types = ["bigdecimal", "chrono", "num-bigint", "url"]
+rich-types = ["bigdecimal", "time", "num-bigint", "url"]
 formats = ["env-file", "toml", "yaml"]
 full = ["rich-types", "formats"]
 
 [dependencies]
+time = { version = "^0.3", default-features = false, features = ["std", "serde", "formatting", "parsing", "macros"], optional = true }
 serde = { version = "^1.0", features = ["derive"] }
 serde_path_to_error = "^0.1"
 serde_json = "^1.0"
 thiserror = "^2.0"
-chrono = { version = "^0.4", features = ["serde"], optional = true }
 url = { version = "^2.5", optional = true }
 num-bigint = { version = "^0.4", features = ["serde"], optional = true }
 bigdecimal = { version = "^0.4", features = ["serde"], optional = true }
@@ -77,9 +77,9 @@ dotenvy = { version = "^0.15", optional = true }
 qubit-utils = "^0.3"
 qubit-budget = { version = "^0.10", features = ["json"] }
 qubit-json = "^0.12"
-qubit-datatype = { version = "^0.15", default-features = false, features = ["converter"] }
+qubit-datatype = { version = "^0.16", path = "../rs-datatype", default-features = false, features = ["converter"] }
 qubit-redact = { version = "^0.10", default-features = false }
-qubit-value = { "version" = "0.13.4", "default-features" = false, "features" = ["converter", "json"] }
+qubit-value = { "version" = "^0.14", "path" = "../rs-value", "default-features" = false, "features" = ["converter", "json"] }
 
 [dev-dependencies]
 criterion = { version = "^0.8", default-features = false }
