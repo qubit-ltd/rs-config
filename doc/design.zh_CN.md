@@ -315,17 +315,19 @@ cargo run --locked --example config_source_resource_probe --features formats -- 
 
 ### 迁移说明
 
-升级下游 crate 前，请先阅读[从 qubit-config 0.14 迁移](user_guide.zh_CN.md#从-qubit-config-014-迁移)。当前依赖图可能同时包含 0.14 与 0.16；两个版本公开的 `Config`、`ConfigReader` 类型不同，不能跨版本互传。具体本地依赖约束以用户指南中的核对结果为准。
+当前升级路径请参阅[从 qubit-config 0.15 升级到 0.16](user_guide.zh_CN.md#从-qubit-config-015-升级到-016)；较早应用可单独参考[从 0.14 迁移](user_guide.zh_CN.md#从-qubit-config-014-迁移)。依赖图可能同时包含多个次版本；不同版本公开的 `Config`、`ConfigReader` 类型不能跨版本互传。
+
+0.16 将原 Chrono 支持替换为 `time`：`NaiveDate` 对应 `Date`，`NaiveTime` 对应 `Time`，`NaiveDateTime` 对应 `PrimitiveDateTime`，`DateTime<Utc>` 对应 `UtcDateTime`。原生 getter 可直接转换这些值；结构化 Serde 字段需要显式的字符串解析适配器，因为目标类型默认请求元组。Wire V1 的 schema 和历史小数秒宽度不变，也接受升级过程中产生的有效短格式；超出新类型范围的旧值会报错，不会被截断。源码联调所需修订、sibling 相对路径和六个下游清单现状见用户指南。
 
 升级时应检查 TOML/YAML 中作为 mapping 成员名使用的空键或无效点分键；这些输入现在会在
 递归前作为来源解析错误拒绝，而合法空对象仍可用。环境变量名称归一化后若发生冲突，错误仍是
 `KeyConflict`，但现在会稳定报告规范化键最小组及其中名称最小的两项。此说明只描述本库合同，
 不声称已在所有下游应用中完成验证。
 
-`ConfigError::SourceParseError` 在 0.15 中包含公开的 `location` 字段。与 0.15 之前的开发基线相比，
+历史设计记录：`ConfigError::SourceParseError` 在 0.15 开发期间加入公开的 `location` 字段。与当时的开发基线相比，
 该字段改变了公开错误变体布局；直接构造和穷举字段解构都需要源码迁移。直接构造时若无已知坐标，
 应填写 `location: None`；穷举解构应增加 `..` 或绑定 `location`。使用 `{ .. }` 的匹配无需修改。
-0.15 尚未发布；该 API 属于即将发布的 0.15 契约。
+此处关于发布状态和迁移目标的描述仅代表历史阶段；当前契约请以 0.16 API 文档和迁移指南为准。
 
 rs-http 配置适配器将未知键校验和 `usize` 读取委托给 `ConfigReader`。超出平台 `usize` 范围的整数现在
 会以 `PlatformIntegerOutOfRange`（`Conversion`）返回，并映射为 `HttpConfigErrorKind::TypeError`；这有意

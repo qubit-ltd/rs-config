@@ -4,6 +4,68 @@
 
 本手册针对 `qubit-config` `0.16`。读者是需要从多个来源加载配置、以类型化方式读取配置，并在输入无效时获得可诊断错误的 Rust 应用开发者。本手册不要求业务代码绑定到某一种文件格式。
 
+## 从 qubit-config 0.15 升级到 0.16
+
+0.15 应用请将依赖更新为 `qubit-config = "^0.16"`。`^0.15` 不会解析到 0.16；跨 crate 传递公共配置类型时，必须确保只有一个兼容版本。使用 `cargo tree -d`、`cargo tree -i qubit-config@0.15` 和 `cargo tree -i qubit-config@0.16` 检查解析图。
+
+当前本地清单中，六个直接下游项目都声明 `qubit-config` `^0.16`，并用 `../rs-config` 引用 sibling project：`rs-ioc`（可选普通依赖）、`rs-http`（普通依赖）、`rs-web`（可选普通依赖）、`rs-websocket`（可选普通依赖）、`rs-mime`（普通依赖）和 `rs-magika`（开发依赖）。这反映本地源码状态，不代表 crates.io 发布状态。0.16 使用 `qubit-value` `^0.14` 与 `qubit-datatype` `^0.16`。源码联调时，`rs-config/Cargo.toml` 的相对路径 `../rs-value` 和 `rs-value/Cargo.toml` 的 `../rs-datatype` 都需要解析到并列项目。请配套使用兼容修订：rs-config `125e9f13371e995f5bc79e32f21764f3b68ccbb8`、rs-value `8969c5d1f44597929ae1564ac29afeb2163ff447`、rs-datatype `d536eca31db43939bde8ce0ec3503fcb5daa237f`。这些本地路径不应写入面向 crates.io 用户的依赖示例。
+
+时间支持的 feature 从 `chrono` 改为 `time`。开启 `qubit-config` 的 `time` feature，并将类型按下表替换：
+
+| Chrono 类型 | `time` 类型 |
+| --- | --- |
+| `chrono::NaiveDate` | `time::Date` |
+| `chrono::NaiveTime` | `time::Time` |
+| `chrono::NaiveDateTime` | `time::PrimitiveDateTime` |
+| `chrono::DateTime<chrono::Utc>` | `time::UtcDateTime` |
+
+```toml
+[dependencies]
+qubit-config = { version = "^0.16", features = ["time"] }
+time = { version = "^0.3", features = ["serde", "parsing", "formatting", "macros"] }
+```
+
+单项读取可直接使用原生 getter：
+
+```rust
+use qubit_config::{Config, ConfigReader};
+use time::{Date, Month, Time};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut config = Config::new();
+    config.set("job.date", Date::from_calendar_date(2026, Month::January, 2)?)?;
+    config.set("job.start", Time::from_hms(9, 30, 0)?)?;
+    let date: Date = config.get("job.date")?;
+    let start: Time = config.get("job.start")?;
+    assert_eq!(date, Date::from_calendar_date(2026, Month::January, 2)?);
+    assert_eq!(start, Time::from_hms(9, 30, 0)?);
+    Ok(())
+}
+```
+
+业务结构体要为 `Date`、`Time`、`PrimitiveDateTime`、`UtcDateTime` 字段分别添加 `#[serde(deserialize_with = "...")]` 适配器。适配器先读取 `String`，前三种使用 `Iso8601::DEFAULT` 解析，UTC instant 使用 `Rfc3339`。直接把这些类型交给 `Config::deserialize` 会遇到 Serde 元组形状与配置时间标量文本不匹配的问题。适配器由应用实现，解析失败会返回 Serde 错误；原生 getter 不受影响。
+
+例如，以下结构体中的适配器由应用模块提供，并按前述格式解析字段：
+
+```rust
+use serde::Deserialize;
+use time::{Date, PrimitiveDateTime, Time, UtcDateTime};
+
+#[derive(Deserialize)]
+struct Schedule {
+    #[serde(deserialize_with = "temporal_text::date")]
+    date: Date,
+    #[serde(deserialize_with = "temporal_text::time")]
+    time: Time,
+    #[serde(deserialize_with = "temporal_text::datetime")]
+    starts_at: PrimitiveDateTime,
+    #[serde(deserialize_with = "temporal_text::instant")]
+    published_at: UtcDateTime,
+}
+```
+
+Wire V1 schema 与历史小数秒规范宽度保持不变；过渡期生成的有效短格式仍可读，重新编码会规范化，格式错误仍会失败。旧 Chrono 数据中可能含有 `time` 无法表示的年份、范围或闰秒。升级读取端前，先用旧版本读取这些数据，再按业务规则拒绝、保留原始文本或执行明确批准的转换；不要静默截断或归一化。转换后用新版本写入并回读核验。
+
 ## 从 qubit-config 0.14 迁移
 
 单键参数改为使用实现 `AsRef<str>` 的值（通常是 `&str` 或 `String`）。已移除的 `ConfigName` 类型应替换为字符串键本身；需要搜索多个候选键的 API 继续使用 `ConfigNames`。将 `IntoConfigDefault` 替换为 `qubit_value::IntoValueDefault`。本 crate 不再导出旧 trait；如果应用代码显式引用新 trait，应直接依赖与本 crate 的 `0.14` 要求对齐的 `qubit-value`。
@@ -16,11 +78,7 @@ cargo tree -i qubit-config@0.14
 cargo tree -i qubit-config@0.16
 ```
 
-2026-11-03 核对的本地清单中，`rs-ioc` 将本地 `0.15` crate 声明为可选的普通依赖；`rs-http`、`rs-web`、`rs-websocket`、`rs-mime` 的普通依赖也指向本地 `0.15` crate，其中部分为可选依赖。`rs-magika` 则将相同路径和版本声明为开发依赖。这是本地清单快照，不代表下游已发布版本的依赖状态。
-
-本 crate 使用 `qubit-value` `0.14`。
-
-`^0.14` 不会自动接受 `0.15`，两个版本公开的 `Config` 或 `ConfigReader` 类型也彼此不同，不能跨版本传递。如果选择器匹配多个版本，请使用 Cargo 显示的完整版本。优先使用已对齐到 `0.15` 的下游 crate。如果尚无可用版本，请保留兼容的依赖组合，或另开经授权的任务迁移下游；不要使用违反依赖约束的 `patch` 强行统一版本。
+`^0.14` 不会自动接受 `0.15`，不同版本公开的 `Config` 或 `ConfigReader` 类型也不能跨版本传递。若依赖图中有多个版本，请按 Cargo 显示的完整版本排查。保持依赖约束兼容；不要用违反版本要求的 `patch` 强行统一 crate。
 
 ## 手册目标与读者
 
@@ -119,14 +177,14 @@ crate 要求 Rust `1.94` 或更高版本，并使用 edition `2024`。
 
 ```toml
 [dependencies]
-qubit-config = { version = "0.16", path = "../rs-config" }
+qubit-config = { version = "^0.16" }
 ```
 
 <!-- consumer-dependencies: diagnostics -->
 ```toml
 [dependencies]
-qubit-config = { version = "0.16", path = "../rs-config" }
-qubit-datatype = { version = "0.16", path = "../rs-datatype", default-features = false, features = ["converter"] }
+qubit-config = { version = "^0.16" }
+qubit-datatype = { version = "^0.16", default-features = false, features = ["converter"] }
 ```
 
 诊断示例还会直接使用 `qubit-datatype`。请使这两个直接依赖的版本与 `qubit-config` 对齐，并声明应用代码使用的每个 crate：
@@ -135,17 +193,17 @@ qubit-datatype = { version = "0.16", path = "../rs-datatype", default-features =
 
 ```toml
 # TOML 与 .env 配置源
-qubit-config = { version = "0.16", path = "../rs-config", features = ["toml", "env-file"] }
+qubit-config = { version = "^0.16", features = ["toml", "env-file"] }
 ```
 
 ```toml
 # time 与 URL 值
-qubit-config = { version = "0.16", path = "../rs-config", features = ["time", "url"] }
+qubit-config = { version = "^0.16", features = ["time", "url"] }
 ```
 
 ```toml
 # 所有可选值类型与格式配置源
-qubit-config = { version = "0.16", path = "../rs-config", features = ["full"] }
+qubit-config = { version = "^0.16", features = ["full"] }
 ```
 
 原子可选 feature 为 `bigdecimal`、`time`、`num-bigint`、`url`、`env-file`、`toml` 和 `yaml`。`rich-types` 组合前四个富类型 feature；`formats` 组合三个格式 feature；`full` 同时启用两组 feature。
@@ -153,8 +211,8 @@ qubit-config = { version = "0.16", path = "../rs-config", features = ["full"] }
 结构化反序列化和 JSON 持久化示例还需要直接添加 Serde 依赖：
 
 ```toml
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+serde = { version = "^1.0", features = ["derive"] }
+serde_json = "^1.0"
 ```
 
 最小的内存配置如下：

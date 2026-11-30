@@ -4,9 +4,102 @@
 
 This guide describes `qubit-config` `0.16`. It is for Rust application developers who need to load configuration from more than one place, read it as typed values, and diagnose invalid input without coupling application code to a particular file format.
 
+## Migrating from qubit-config 0.15 to 0.16
+
+This is the direct upgrade path for applications already using 0.15. Keep the 0.14 migration below as a separate, older path; its API removals do not describe the 0.15 to 0.16 change.
+
+### Update dependencies
+
+Change the application dependency to `qubit-config = "^0.16"`. The 0.16 manifest requires `qubit-value` `^0.14` and `qubit-datatype` `^0.16`. Check the resolved graph before passing public config or value types between libraries:
+
+```sh
+cargo tree -d
+cargo tree -i qubit-config@0.15
+cargo tree -i qubit-config@0.16
+```
+
+The current local manifests of the six direct downstream projects use `qubit-config` `^0.16` with a sibling path to `../rs-config`: `rs-ioc` (optional normal dependency), `rs-http` (normal dependency), `rs-web` (optional normal dependency), `rs-websocket` (optional normal dependency), `rs-mime` (normal dependency), and `rs-magika` (development dependency). This describes the checked local source manifests, not each project's published release status. Align an application with the versions it actually resolves; `^0.15` does not select 0.16, and types from two crate versions cannot cross their version boundary.
+
+When developing these crates together from source, keep the projects side by side so `rs-config/Cargo.toml` resolves `../rs-value` and `rs-value/Cargo.toml` resolves its sibling `../rs-datatype`. Use a mutually compatible set of revisions; the verified T1 candidate for this guide is `rs-config` `125e9f13371e995f5bc79e32f21764f3b68ccbb8`, `rs-value` `8969c5d1f44597929ae1564ac29afeb2163ff447`, and `rs-datatype` `d536eca31db43939bde8ce0ec3503fcb5daa237f`. These are source-workspace instructions; published dependency declarations use registry versions, not machine-specific paths.
+
+### Replace Chrono types with `time`
+
+The old `chrono` feature is replaced by `time`. Enable `time` on `qubit-config` and use its native value types:
+
+| Chrono type | `time` type |
+| --- | --- |
+| `chrono::NaiveDate` | `time::Date` |
+| `chrono::NaiveTime` | `time::Time` |
+| `chrono::NaiveDateTime` | `time::PrimitiveDateTime` |
+| `chrono::DateTime<chrono::Utc>` | `time::UtcDateTime` |
+
+```toml
+[dependencies]
+qubit-config = { version = "^0.16", features = ["time"] }
+time = { version = "^0.3", features = ["serde", "parsing", "formatting", "macros"] }
+```
+
+For individual configuration values, native getters return the replacement types directly:
+
+```rust
+use qubit_config::{Config, ConfigReader};
+use time::{Date, Month, Time};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut config = Config::new();
+    config.set("job.date", Date::from_calendar_date(2026, Month::January, 2)?)?;
+    config.set("job.start", Time::from_hms(9, 30, 0)?)?;
+    let date: Date = config.get("job.date")?;
+    let start: Time = config.get("job.start")?;
+    assert_eq!(date, Date::from_calendar_date(2026, Month::January, 2)?);
+    assert_eq!(start, Time::from_hms(9, 30, 0)?);
+    Ok(())
+}
+```
+
+For a Serde business struct, annotate each temporal field with a deserializer that reads the canonical string and parses it as the matching `time` type. Direct `Config::deserialize::<T>` into these temporal types is not the replacement for a native getter: their default Serde implementations request tuple shapes while the config structured reader presents temporal scalars as text.
+
+```rust
+use serde::Deserialize;
+use time::{Date, PrimitiveDateTime, Time, UtcDateTime};
+
+mod temporal_text {
+    use serde::{Deserialize, Deserializer, de::Error};
+    use time::{Date, PrimitiveDateTime, Time, UtcDateTime};
+    pub fn date<'de, D: Deserializer<'de>>(d: D) -> Result<Date, D::Error> {
+        Date::parse(&String::deserialize(d)?, &time::format_description::well_known::Iso8601::DEFAULT).map_err(D::Error::custom)
+    }
+    pub fn time<'de, D: Deserializer<'de>>(d: D) -> Result<Time, D::Error> {
+        Time::parse(&String::deserialize(d)?, &time::format_description::well_known::Iso8601::DEFAULT).map_err(D::Error::custom)
+    }
+    pub fn datetime<'de, D: Deserializer<'de>>(d: D) -> Result<PrimitiveDateTime, D::Error> {
+        PrimitiveDateTime::parse(&String::deserialize(d)?, &time::format_description::well_known::Iso8601::DEFAULT).map_err(D::Error::custom)
+    }
+    pub fn instant<'de, D: Deserializer<'de>>(d: D) -> Result<UtcDateTime, D::Error> {
+        UtcDateTime::parse(&String::deserialize(d)?, &time::format_description::well_known::Rfc3339).map_err(D::Error::custom)
+    }
+}
+
+#[derive(Deserialize)]
+struct Schedule {
+    #[serde(deserialize_with = "temporal_text::date")] date: Date,
+    #[serde(deserialize_with = "temporal_text::time")] time: Time,
+    #[serde(deserialize_with = "temporal_text::datetime")] starts_at: PrimitiveDateTime,
+    #[serde(deserialize_with = "temporal_text::instant")] published_at: UtcDateTime,
+}
+```
+
+The field adapters are application code. They keep the config's canonical temporal text explicit and return a Serde error when parsing fails. The `time` feature is required for the config conversion support; applications that name the types or parsing APIs directly also need the direct `time` dependency.
+
+### Preserve and migrate stored Wire data
+
+Wire V1 keeps its schema and historical canonical fractional-second widths. The decoder also accepts the valid shorter spellings written by the transition encoder and normalizes them when re-encoding. Malformed temporal text remains an error.
+
+Some old Chrono values may be outside the range or precision representable by `time`, including leap-second values. Before upgrading the reader that owns persisted legacy data, use the old application/library version to decode it and convert it according to the domain rule (for example, reject the record, preserve a textual audit value, or apply an explicitly approved rounding policy). Do not silently clamp or normalize such values. Then write the converted value with the new version and verify it can be read back.
+
 ## Migrating from qubit-config 0.14
 
-Update single-key arguments to values implementing `AsRef<str>` (usually `&str` or `String`). Replace the removed `ConfigName` type with the string key itself; keep `ConfigNames` for APIs that search multiple candidate keys. Replace `IntoConfigDefault` with `qubit_value::IntoValueDefault`. The old trait is no longer re-exported by this crate. If application code names the replacement trait explicitly, add a direct `qubit-value` dependency aligned with this crate's `0.14` requirement.
+Update single-key arguments to values implementing `AsRef<str>` (usually `&str` or `String`). Replace the removed `ConfigName` type with the string key itself; keep `ConfigNames` for APIs that search multiple candidate keys. Replace `IntoConfigDefault` with `qubit_value::IntoValueDefault`. The old trait is no longer re-exported by this crate. If application code names the replacement trait explicitly, add a direct `qubit-value` dependency compatible with the crate's `^0.14` requirement. This older migration path is independent of the Chrono-to-`time` changes described above.
 
 Check the dependency graph before passing config types across crate boundaries:
 
@@ -15,12 +108,6 @@ cargo tree -d
 cargo tree -i qubit-config@0.14
 cargo tree -i qubit-config@0.16
 ```
-
-Local manifests checked on 2026-11-03: `rs-ioc` declares an optional `qubit-config` dependency on the local `0.15` crate. The normal dependencies of `rs-http`, `rs-web`, `rs-websocket`, and `rs-mime` point to the local `0.15` crate; some are optional. `rs-magika` declares a development dependency on the same path and version. This is a local manifest snapshot, not a statement about published downstream releases.
-
-This crate uses `qubit-value` `0.14`.
-
-A `^0.14` constraint does not automatically admit `0.15`, and public `Config` or `ConfigReader` types from the two versions are distinct and cannot be passed across those version boundaries. If a selector matches multiple versions, use the full version shown by Cargo. Prefer downstream crates already aligned to `0.15`. If no usable version is available, retain a compatible dependency combination or handle downstream migration as a separately authorized task; do not use a `patch` that violates dependency constraints to force version unification.
 
 ## Purpose and Audience
 
@@ -121,14 +208,14 @@ The crate requires Rust `1.94` or newer and uses edition `2024`.
 
 ```toml
 [dependencies]
-qubit-config = { version = "0.16", path = "../rs-config" }
+qubit-config = { version = "^0.16" }
 ```
 
 <!-- consumer-dependencies: diagnostics -->
 ```toml
 [dependencies]
-qubit-config = { version = "0.16", path = "../rs-config" }
-qubit-datatype = { version = "0.16", path = "../rs-datatype", default-features = false, features = ["converter"] }
+qubit-config = { version = "^0.16" }
+qubit-datatype = { version = "^0.16", default-features = false, features = ["converter"] }
 ```
 
 The diagnostics example also uses `qubit-datatype` directly. Keep both direct dependency versions aligned with `qubit-config` and declare every crate used by application code:
@@ -137,17 +224,17 @@ The default feature set is empty. Add optional capabilities explicitly:
 
 ```toml
 # TOML and .env sources
-qubit-config = { version = "0.16", path = "../rs-config", features = ["toml", "env-file"] }
+qubit-config = { version = "^0.16", features = ["toml", "env-file"] }
 ```
 
 ```toml
 # time and URL values
-qubit-config = { version = "0.16", path = "../rs-config", features = ["time", "url"] }
+qubit-config = { version = "^0.16", features = ["time", "url"] }
 ```
 
 ```toml
 # All optional value types and format sources
-qubit-config = { version = "0.16", path = "../rs-config", features = ["full"] }
+qubit-config = { version = "^0.16", features = ["full"] }
 ```
 
 The atomic optional features are `bigdecimal`, `time`, `num-bigint`, `url`, `env-file`, `toml`, and `yaml`. `rich-types` groups the four rich-value features; `formats` groups the three format features; `full` enables both groups.
@@ -155,8 +242,8 @@ The atomic optional features are `bigdecimal`, `time`, `num-bigint`, `url`, `env
 The structured deserialization and JSON persistence examples also require direct Serde dependencies:
 
 ```toml
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+serde = { version = "^1.0", features = ["derive"] }
+serde_json = "^1.0"
 ```
 
 For a small in-memory configuration, the minimum setup is:
