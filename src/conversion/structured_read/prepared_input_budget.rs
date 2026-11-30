@@ -379,33 +379,53 @@ impl<'a> PreparedInputBudget<'a> {
                 self.display(&value, false, visit)
             }
             #[cfg(feature = "time")]
-            ValueRef::Date(value) => self.display(&value, false, visit),
+            ValueRef::Date(value) => self.projected_text(DataConverter::from(value), visit),
             #[cfg(feature = "time")]
-            ValueRef::Time(value) => self.display(&value, false, visit),
+            ValueRef::Time(value) => self.projected_text(DataConverter::from(value), visit),
             #[cfg(feature = "time")]
-            ValueRef::DateTime(value) => self.display(&value, false, visit),
+            ValueRef::DateTime(value) => self.projected_text(DataConverter::from(value), visit),
             #[cfg(feature = "time")]
-            ValueRef::Instant(value) => self.display(&value, false, visit),
+            ValueRef::Instant(value) => self.projected_text(DataConverter::from(value), visit),
             #[cfg(feature = "url")]
             ValueRef::Url(value) => self.display(&value, false, visit),
             ValueRef::Duration(value) => {
-                let limits = formatting_limits(self.options.conversion_limits());
-                let text = DataConverter::from(value)
-                    .to_with::<String>(self.options.conversion_policy(), &limits)
-                    .map_err(|error| source_error(visit, error))?;
-                self.admit(
-                    JsonMeasurement::String {
-                        depth: visit.depth,
-                        bytes: text.len(),
-                    },
-                    visit,
-                )
+                self.projected_text(DataConverter::from(value), visit)
             }
             _ => Err(source_error(
                 visit,
                 DataConversionError::unsupported(DataConverter::from(value).data_type(), DataType::Json),
             )),
         }
+    }
+
+    /// Measures canonical text produced by the scalar's structured projection.
+    ///
+    /// # Parameters
+    ///
+    /// * `value` - Scalar converter whose canonical text is projected.
+    /// * `visit` - Source metadata used for limits and diagnostics.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` when the projected text fits the complete input's structure
+    /// budget.
+    ///
+    /// # Errors
+    ///
+    /// Returns a formatting, conversion, or structured-budget error with the
+    /// visit's source context.
+    fn projected_text(&mut self, value: DataConverter<'_>, visit: &Visit<'_>) -> ConfigResult<()> {
+        let limits = formatting_limits(self.options.conversion_limits());
+        let text = value
+            .to_with::<String>(self.options.conversion_policy(), &limits)
+            .map_err(|error| source_error(visit, error))?;
+        self.admit(
+            JsonMeasurement::String {
+                depth: visit.depth,
+                bytes: text.len(),
+            },
+            visit,
+        )
     }
 }
 

@@ -35,6 +35,16 @@ impl Config {
     /// deserializing. Use [`Self::deserialize_with`] for explicit alternatives.
     /// Rich Rust targets must request a supported Serde shape; universal round
     /// trips are not promised.
+    /// With the crate's `time` feature, native getters read `time::Date`,
+    /// `time::Time`, `time::PrimitiveDateTime`, and `time::UtcDateTime`
+    /// directly. Their default `time` Serde implementations request tuples of
+    /// 2, 4, 6, and 6 elements respectively (unless that dependency is
+    /// separately built with `serde-human-readable`). This reader projects
+    /// temporal scalars as canonical strings, so directly deserializing one of
+    /// these types reports a shape error. For business-struct fields, use an
+    /// explicit Serde field adapter that deserializes `String` and parses the
+    /// canonical date, time, datetime, or RFC 3339 instant text. This keeps the
+    /// native `get` and `get_optional` getter behavior available.
     /// Targets requesting Serde's bytes or byte-buffer methods use the
     /// configured conversion to `String`, then receive its UTF-8 bytes.
     /// Ordinary `Vec<u8>` instead requests a numeric sequence; no Base64 or

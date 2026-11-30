@@ -51,6 +51,16 @@ use crate::UnknownFieldPolicy;
 /// Parsing errors propagate from `parse`; collecting normalized keys directly
 /// into a map can overwrite earlier entries, so check duplicates when needed.
 ///
+/// With the crate's `time` feature, use native `get` methods for
+/// `time::Date`, `time::Time`, `time::PrimitiveDateTime`, and
+/// `time::UtcDateTime`. Their default Serde implementations request tuples of
+/// 2, 4, 6, and 6 elements respectively unless `time` is separately built with
+/// `serde-human-readable`; this reader supplies canonical temporal strings,
+/// therefore a direct structured read of one of those types returns a shape
+/// error. For temporal fields in a business struct, provide an explicit Serde
+/// field adapter that deserializes a `String` and parses the canonical date,
+/// time, datetime, or RFC 3339 instant representation.
+///
 /// `UnknownFieldPolicy::Reject` only reports fields for which Serde calls
 /// `deserialize_ignored_any` on this reader's source deserializer. Ordinary
 /// derived structs report those fields, while flatten structs, untagged enums,
