@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": null,
+  "properties": {
+    "service.started": {
+      "name": "service.started",
+      "value": {"version": 1, "value": {"scalar": {"instant": "2026-01-02T03:04:05.120Z"}}},
+      "description": null,
+      "is_final": false
+    }
+  }
+}

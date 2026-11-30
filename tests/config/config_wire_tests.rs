@@ -342,6 +342,40 @@ fn test_frozen_rich_wire_preserves_exact_values() {
     }
 }
 
+// The historical fixture records the fractional spelling produced by
+// rs-value@709fb740044d326f77a58b2db4b9ccaf77910ff4's AutoSi formatter.
+#[cfg(feature = "time")]
+#[test]
+fn test_historical_fractional_instant_config_migrates_to_canonical_v1() {
+    let historical = include_bytes!("../fixtures/config-wire-legacy-fractional-instant.json").as_slice();
+    let short = include_bytes!("../fixtures/config-wire-short-fractional-instant.json").as_slice();
+    let expected_v1 = include_bytes!("../fixtures/config-wire-v1-fractional-instant.json").as_slice();
+    let expected_value: Value = from_slice(expected_v1).expect("the expected V1 fixture should be valid JSON");
+    let expected_instant = UtcDateTime::parse(
+        "2026-01-02T03:04:05.120Z",
+        &time::format_description::well_known::Rfc3339,
+    )
+    .expect("the historical instant should be valid");
+
+    for bytes in [historical, short] {
+        let ordinary: Config = from_slice(bytes).expect("ordinary Config deserialization should accept the instant");
+        let bounded = Config::decode_json_slice(bytes).expect("bounded Config decoding should accept the instant");
+
+        for config in [ordinary, bounded] {
+            assert_eq!(config.get::<UtcDateTime>("service.started").unwrap(), expected_instant);
+            let encoded = config
+                .encode_json_vec()
+                .expect("the migrated config should encode as V1");
+            let actual: Value = from_slice(&encoded).expect("the encoded config should be valid JSON");
+            assert_eq!(actual, expected_value);
+            assert!(
+                encoded.windows(b".120Z".len()).any(|window| window == b".120Z"),
+                "canonical V1 output should retain the historical three-digit fraction"
+            );
+        }
+    }
+}
+
 #[test]
 fn test_ordinary_deserialize_enforces_default_property_key_budget() {
     let key = "k".repeat(usize::try_from(ConfigWireLimits::DEFAULT_MAX_PROPERTY_KEY_BYTES).unwrap() + 1);
