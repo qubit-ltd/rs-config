@@ -10,12 +10,20 @@
 use std::str::FromStr;
 use std::time::Duration;
 
-use qubit_config::ConfigDeserializeOptions;
-use qubit_config::ConfigSerdeExt;
 #[cfg(feature = "bigdecimal")]
 use bigdecimal::BigDecimal;
 #[cfg(feature = "num-bigint")]
 use num_bigint::BigInt;
+#[cfg(feature = "time")]
+use qubit_config::ConfigDeserializeOptions;
+#[cfg(feature = "time")]
+use qubit_config::ConfigSerdeExt;
+#[cfg(feature = "time")]
+use qubit_datatype::ConversionLimits;
+#[cfg(feature = "time")]
+use qubit_datatype::ConversionOperationLimits;
+#[cfg(feature = "time")]
+use qubit_datatype::StructuredConversionLimits;
 #[cfg(feature = "time")]
 use time::Date;
 #[cfg(feature = "time")]
@@ -37,12 +45,6 @@ use crate::Deserialize;
 use crate::DurationConversionPolicy;
 use crate::DurationRoundingPolicy;
 use crate::DurationUnit;
-#[cfg(feature = "time")]
-use qubit_datatype::ConversionLimits;
-#[cfg(feature = "time")]
-use qubit_datatype::ConversionOperationLimits;
-#[cfg(feature = "time")]
-use qubit_datatype::StructuredConversionLimits;
 use crate::InvalidValueReason;
 use crate::MultiValues;
 use crate::Property;
@@ -524,7 +526,10 @@ fn test_structured_temporal_collection_budget_and_section_delegation() {
     config
         .set(
             "group.times",
-            vec![Time::from_hms(12, 0, 0).unwrap(), Time::from_hms_milli(12, 0, 0, 123).unwrap()],
+            vec![
+                Time::from_hms(12, 0, 0).unwrap(),
+                Time::from_hms_milli(12, 0, 0, 123).unwrap(),
+            ],
         )
         .unwrap();
     let limits = ConversionLimits::builder()
@@ -536,11 +541,13 @@ fn test_structured_temporal_collection_budget_and_section_delegation() {
         .build();
     config.set_default_read_policy(ReadPolicy::builder().conversion_limits(limits).build());
     assert!(config.deserialize::<Vec<serde_json::Value>>("group.times").is_ok());
-    assert!(config
-        .section("group")
-        .unwrap()
-        .deserialize::<Vec<serde_json::Value>>("times")
-        .is_ok());
+    assert!(
+        config
+            .section("group")
+            .unwrap()
+            .deserialize::<Vec<serde_json::Value>>("times")
+            .is_ok()
+    );
 
     let limits = ConversionLimits::builder()
         .operation_limits(
@@ -551,11 +558,13 @@ fn test_structured_temporal_collection_budget_and_section_delegation() {
         .build();
     config.set_default_read_policy(ReadPolicy::builder().conversion_limits(limits).build());
     assert!(config.deserialize::<Vec<serde_json::Value>>("group.times").is_err());
-    assert!(config
-        .section("group")
-        .unwrap()
-        .deserialize::<Vec<serde_json::Value>>("times")
-        .is_err());
+    assert!(
+        config
+            .section("group")
+            .unwrap()
+            .deserialize::<Vec<serde_json::Value>>("times")
+            .is_err()
+    );
 }
 
 #[cfg(feature = "time")]

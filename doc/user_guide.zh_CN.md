@@ -183,8 +183,8 @@ qubit-config = { version = "^0.16" }
 <!-- consumer-dependencies: diagnostics -->
 ```toml
 [dependencies]
-qubit-config = { version = "^0.16" }
-qubit-datatype = { version = "^0.16", default-features = false, features = ["converter"] }
+qubit-config = { version = "0.16", path = "../rs-config" }
+qubit-datatype = { version = "0.16", path = "../rs-datatype", default-features = false, features = ["converter"] }
 ```
 
 诊断示例还会直接使用 `qubit-datatype`。请使这两个直接依赖的版本与 `qubit-config` 对齐，并声明应用代码使用的每个 crate：

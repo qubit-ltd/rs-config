@@ -388,9 +388,7 @@ impl<'a> PreparedInputBudget<'a> {
             ValueRef::Instant(value) => self.projected_text(DataConverter::from(value), visit),
             #[cfg(feature = "url")]
             ValueRef::Url(value) => self.display(&value, false, visit),
-            ValueRef::Duration(value) => {
-                self.projected_text(DataConverter::from(value), visit)
-            }
+            ValueRef::Duration(value) => self.projected_text(DataConverter::from(value), visit),
             _ => Err(source_error(
                 visit,
                 DataConversionError::unsupported(DataConverter::from(value).data_type(), DataType::Json),

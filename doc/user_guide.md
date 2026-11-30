@@ -214,8 +214,8 @@ qubit-config = { version = "^0.16" }
 <!-- consumer-dependencies: diagnostics -->
 ```toml
 [dependencies]
-qubit-config = { version = "^0.16" }
-qubit-datatype = { version = "^0.16", default-features = false, features = ["converter"] }
+qubit-config = { version = "0.16", path = "../rs-config" }
+qubit-datatype = { version = "0.16", path = "../rs-datatype", default-features = false, features = ["converter"] }
 ```
 
 The diagnostics example also uses `qubit-datatype` directly. Keep both direct dependency versions aligned with `qubit-config` and declare every crate used by application code:
