@@ -116,6 +116,65 @@ fn test_yaml_unclosed_quote_reports_scanner_location_without_source_text() {
 }
 
 #[test]
+fn test_yaml_invalid_collection_closers_report_sanitized_locations_transactionally() {
+    for (content, expected) in [
+        ("value: }", (1, Some(8))),
+        ("value: {secret: hidden]", (1, Some(23))),
+        ("value: [\r\n  é, }", (2, Some(6))),
+    ] {
+        let source = YamlConfigSource::builder().label("named-yaml").content(content).build();
+        let mut target = Config::new();
+        target.set("existing", "kept").unwrap();
+        let before = target.clone();
+
+        let error = target
+            .merge_properties_from_source(&source)
+            .expect_err("invalid collection closing tokens must fail");
+
+        assert!(matches!(error, ConfigError::SourceParseError { .. }));
+        assert_eq!(error.source_id(), Some("named-yaml"));
+        assert_eq!(
+            error
+                .source_location()
+                .map(|location| (location.line(), location.column())),
+            Some(expected),
+            "content: {content:?}"
+        );
+        assert!(!error.to_string().contains("hidden"));
+        assert!(!format!("{error:?}").contains("hidden"));
+        assert_eq!(target, before);
+    }
+}
+
+#[test]
+fn test_yaml_file_collection_closer_preserves_source_identity_and_location() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("invalid.yaml");
+    std::fs::write(&path, "ready: true\nvalue: [secret, }\n").unwrap();
+    let source = YamlConfigSource::from_file(&path);
+    let mut target = Config::new();
+    target.set("existing", "kept").unwrap();
+    let before = target.clone();
+
+    let error = target
+        .merge_properties_from_source(&source)
+        .expect_err("an invalid file collection closer must fail");
+
+    assert!(matches!(error, ConfigError::SourceParseError { .. }));
+    let source_id = source.source_id();
+    assert_eq!(error.source_id(), Some(source_id.as_str()));
+    assert_eq!(
+        error
+            .source_location()
+            .map(|location| (location.line(), location.column())),
+        Some((2, Some(17)))
+    );
+    assert!(!error.to_string().contains("secret"));
+    assert!(!format!("{error:?}").contains("secret"));
+    assert_eq!(target, before);
+}
+
+#[test]
 fn test_yaml_unicode_whitespace_root_scalars_are_rejected() {
     for scalar in ["\u{00a0}", "\u{2003}"] {
         for input in [

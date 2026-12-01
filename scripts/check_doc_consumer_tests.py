@@ -180,6 +180,44 @@ class TemporaryConsumerTests(unittest.TestCase):
             self.assertTrue(any("fixture" in error.lower() and "qubit-config" in error for error in errors))
             run.assert_not_called()
 
+    def test_doc_consumer_inherits_cargo_target_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = self._root_with_fixture(directory)
+            inherited_target = str(root / "shared-target")
+
+            def success(*_args, cwd, env, **_kwargs):
+                self.assertEqual(env["CARGO_TARGET_DIR"], inherited_target)
+                return type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+            with patch.object(CHECKER, "ROOT", root), patch.dict(
+                CHECKER.os.environ, {"CARGO_TARGET_DIR": inherited_target}
+            ), patch.object(CHECKER.subprocess, "run", side_effect=success):
+                self.assertEqual(
+                    CHECKER.compile_document_consumers(
+                        {"doc/user_guide.md": VALID_DOC, "doc/user_guide.zh_CN.md": VALID_DOC}
+                    ),
+                    [],
+                )
+
+    def test_doc_consumer_uses_fallback_target_dir_when_unset(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = self._root_with_fixture(directory)
+            fallback_target = str(root / "target" / "doc-consumer")
+
+            def success(*_args, env, **_kwargs):
+                self.assertEqual(env["CARGO_TARGET_DIR"], fallback_target)
+                return type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+            with patch.object(CHECKER, "ROOT", root), patch.dict(
+                CHECKER.os.environ, {}, clear=True
+            ), patch.object(CHECKER.subprocess, "run", side_effect=success):
+                self.assertEqual(
+                    CHECKER.compile_document_consumers(
+                        {"doc/user_guide.md": VALID_DOC, "doc/user_guide.zh_CN.md": VALID_DOC}
+                    ),
+                    [],
+                )
+
     def test_cargo_run_failure_is_reported(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = self._root_with_fixture(directory)

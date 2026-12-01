@@ -248,7 +248,7 @@ def compile_document_consumers(documents: dict[str, str]) -> list[str]:
             (project / "Cargo.toml").write_text(_manifest(dependencies, ROOT), encoding="utf-8")
             (project / "src/main.rs").write_text(code, encoding="utf-8")
             environment = os.environ.copy()
-            environment["CARGO_TARGET_DIR"] = str(ROOT / "target" / "doc-consumer")
+            environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "target" / "doc-consumer"))
             command = ["cargo", "run"]
             print(f"{path}: source={source}")
             print(f"{path}: command={' '.join(command)}")

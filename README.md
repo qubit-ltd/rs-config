@@ -13,19 +13,19 @@
 
 ```toml
 [dependencies]
-qubit-config = { version = "0.16", path = "../rs-config" }
+qubit-config = "^0.16"
 ```
 
 The default feature set is empty, so the core API does not enable optional file formats or rich value types. Enable only what the application needs, or use `full` for the complete optional surface:
 
 ```toml
-qubit-config = { version = "0.16", path = "../rs-config", features = ["toml", "env-file"] }
+qubit-config = { version = "^0.16", features = ["toml", "env-file"] }
 ```
 
 Or use the complete optional surface:
 
 ```toml
-qubit-config = { version = "0.16", path = "../rs-config", features = ["full"] }
+qubit-config = { version = "^0.16", features = ["full"] }
 ```
 
 | Feature | Adds |
@@ -212,14 +212,14 @@ the result is still `DeserializeOwned`.
 Add the direct Serde dependencies when using structured or JSON examples:
 
 ```toml
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+serde = { version = "^1.0", features = ["derive"] }
+serde_json = "^1.0"
 ```
 
 For direct customization of conversion options, depend on the owning `qubit-datatype` crate:
 
 ```toml
-qubit-datatype = { version = "0.16", path = "../rs-datatype", default-features = false, features = ["converter"] }
+qubit-datatype = { version = "0.16", default-features = false, features = ["converter"] }
 ```
 
 ## Why This Project Exists
@@ -278,6 +278,7 @@ for configuration persistence. Those encode the configuration envelope;
 add a reverse business-struct-to-configuration serializer. Wire V1 is unchanged.
 
 - [English user guide](doc/user_guide.md)
+- [Migrating from qubit-config 0.15 to 0.16](doc/user_guide.md#migrating-from-qubit-config-015-to-016)
 - [Migrating from qubit-config 0.14](doc/user_guide.md#migrating-from-qubit-config-014)
 - [Custom target types](doc/user_guide.md#custom-target-types)
 - [中文用户手册](doc/user_guide.zh_CN.md)

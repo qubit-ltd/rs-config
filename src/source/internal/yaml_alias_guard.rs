@@ -75,13 +75,19 @@ pub(in crate::source) fn inspect_yaml_tokens(
                 admit_collection_depth(label, session, &mut frames, CollectionFrame::FlowSequence)?;
             }
             TokenType::BlockEnd => {
-                close_collection(label, &mut frames, |frame| frame == CollectionFrame::Block)?;
+                close_collection(label, content, marker.line(), marker.col(), &mut frames, |frame| {
+                    frame == CollectionFrame::Block
+                })?;
             }
             TokenType::FlowMappingEnd => {
-                close_collection(label, &mut frames, |frame| frame == CollectionFrame::FlowMapping)?;
+                close_collection(label, content, marker.line(), marker.col(), &mut frames, |frame| {
+                    frame == CollectionFrame::FlowMapping
+                })?;
             }
             TokenType::FlowSequenceEnd => {
-                close_collection(label, &mut frames, |frame| frame == CollectionFrame::FlowSequence)?;
+                close_collection(label, content, marker.line(), marker.col(), &mut frames, |frame| {
+                    frame == CollectionFrame::FlowSequence
+                })?;
             }
             _ => {}
         }
@@ -242,6 +248,9 @@ fn admit_collection_depth(
 /// # Parameters
 ///
 /// * `label` - The source label included in a syntax diagnostic.
+/// * `content` - The complete YAML input used to map the closing token marker.
+/// * `line` - The one-based line reported by the YAML scanner.
+/// * `column` - The zero-based Unicode scalar column reported by the scanner.
 /// * `frames` - The open collection stack, whose top entry is removed.
 /// * `matches` - Predicate that accepts the expected closing collection kind.
 ///
@@ -255,14 +264,17 @@ fn admit_collection_depth(
 /// recent opening does not match the closing token.
 fn close_collection(
     label: &str,
+    content: &str,
+    line: usize,
+    column: usize,
     frames: &mut Vec<CollectionFrame>,
     matches: impl FnOnce(CollectionFrame) -> bool,
 ) -> ConfigResult<()> {
     let Some(frame) = frames.pop() else {
-        return Err(invalid_collection_end(label));
+        return Err(invalid_collection_end(label, content, line, column));
     };
     if !matches(frame) {
-        return Err(invalid_collection_end(label));
+        return Err(invalid_collection_end(label, content, line, column));
     }
     Ok(())
 }
@@ -275,13 +287,19 @@ fn close_collection(
 /// # Parameters
 ///
 /// * `label` - The source label to include in the diagnostic.
+/// * `content` - The complete YAML input used to map the closing token marker.
+/// * `line` - The one-based line reported by the YAML scanner.
+/// * `column` - The zero-based Unicode scalar column reported by the scanner.
 ///
 /// # Returns
 ///
 /// A generic YAML syntax error that does not expose parser-owned text.
-fn invalid_collection_end(label: &str) -> ConfigError {
-    ConfigError::source_parse_error(
+fn invalid_collection_end(label: &str, content: &str, line: usize, column: usize) -> ConfigError {
+    yaml_marker_error(
         label,
+        content,
+        line,
+        column,
         format!("Failed to parse YAML file '{label}': invalid YAML syntax"),
     )
 }
@@ -296,14 +314,45 @@ mod tests {
     #[test]
     fn test_rejects_unbalanced_or_mismatched_collection_closes() {
         let mut frames = Vec::new();
-        let error = close_collection("memory", &mut frames, |_| true)
+        let error = close_collection("memory", "}", 1, 0, &mut frames, |_| true)
             .expect_err("a close token without an open collection is invalid");
         assert!(matches!(error, ConfigError::SourceParseError { .. }));
+        assert_eq!(
+            error
+                .source_location()
+                .map(|location| (location.line(), location.column())),
+            Some((1, Some(1)))
+        );
 
         frames.push(CollectionFrame::Block);
-        let error = close_collection("memory", &mut frames, |frame| frame == CollectionFrame::FlowSequence)
-            .expect_err("a close token must match its most recent opening token");
+        let error = close_collection("memory", "x]", 1, 1, &mut frames, |frame| {
+            frame == CollectionFrame::FlowSequence
+        })
+        .expect_err("a close token must match its most recent opening token");
         assert!(matches!(error, ConfigError::SourceParseError { .. }));
+        assert_eq!(
+            error
+                .source_location()
+                .map(|location| (location.line(), location.column())),
+            Some((1, Some(2)))
+        );
+
+        for frame in [
+            CollectionFrame::Block,
+            CollectionFrame::FlowMapping,
+            CollectionFrame::FlowSequence,
+        ] {
+            let mut frames = vec![frame];
+            let error = close_collection("memory", "x}", 1, 1, &mut frames, |_| false)
+                .expect_err("each closer kind must report a mismatched frame at its marker");
+            assert!(matches!(error, ConfigError::SourceParseError { .. }));
+            assert_eq!(
+                error
+                    .source_location()
+                    .map(|location| (location.line(), location.column())),
+                Some((1, Some(2)))
+            );
+        }
     }
 
     #[test]

@@ -15,6 +15,18 @@ use bigdecimal::BigDecimal;
 #[cfg(feature = "num-bigint")]
 use num_bigint::BigInt;
 #[cfg(feature = "time")]
+use qubit_config::ConfigDeserializeOptions;
+#[cfg(feature = "time")]
+use qubit_config::ConfigSerdeExt;
+#[cfg(feature = "time")]
+use qubit_config::UnknownFieldPolicy;
+#[cfg(feature = "time")]
+use qubit_datatype::ConversionLimits;
+#[cfg(feature = "time")]
+use qubit_datatype::ConversionOperationLimits;
+#[cfg(feature = "time")]
+use qubit_datatype::StructuredConversionLimits;
+#[cfg(feature = "time")]
 use time::Date;
 #[cfg(feature = "time")]
 use time::Month;
@@ -40,6 +52,63 @@ use crate::MultiValues;
 use crate::Property;
 use crate::ReadPolicy;
 use crate::Value;
+
+#[cfg(feature = "time")]
+mod temporal_string_adapter {
+    use serde::Deserialize;
+    use serde::Deserializer;
+    use serde::de::Error;
+    use time::Date;
+    use time::PrimitiveDateTime;
+    use time::Time;
+    use time::UtcDateTime;
+
+    pub(super) fn date<'de, D>(deserializer: D) -> Result<Date, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let text = String::deserialize(deserializer)?;
+        Date::parse(&text, &time::format_description::well_known::Iso8601::DEFAULT).map_err(D::Error::custom)
+    }
+
+    pub(super) fn time<'de, D>(deserializer: D) -> Result<Time, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let text = String::deserialize(deserializer)?;
+        Time::parse(&text, &time::format_description::well_known::Iso8601::DEFAULT).map_err(D::Error::custom)
+    }
+
+    pub(super) fn datetime<'de, D>(deserializer: D) -> Result<PrimitiveDateTime, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let text = String::deserialize(deserializer)?;
+        PrimitiveDateTime::parse(&text, &time::format_description::well_known::Iso8601::DEFAULT)
+            .map_err(D::Error::custom)
+    }
+
+    pub(super) fn instant<'de, D>(deserializer: D) -> Result<UtcDateTime, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let text = String::deserialize(deserializer)?;
+        UtcDateTime::parse(&text, &time::format_description::well_known::Rfc3339).map_err(D::Error::custom)
+    }
+}
+
+#[cfg(feature = "time")]
+#[derive(Deserialize)]
+struct AdaptedTemporalFields {
+    #[serde(deserialize_with = "temporal_string_adapter::date")]
+    date: Date,
+    #[serde(deserialize_with = "temporal_string_adapter::time")]
+    time: Time,
+    #[serde(deserialize_with = "temporal_string_adapter::datetime")]
+    datetime: PrimitiveDateTime,
+    #[serde(deserialize_with = "temporal_string_adapter::instant")]
+    instant: UtcDateTime,
+}
 
 /// Captures a deserialized property as JSON for shape assertions.
 #[derive(Deserialize, Debug, PartialEq)]
@@ -374,6 +443,305 @@ fn test_deserialize_instant() {
         let s: AnyStruct = config.deserialize("x").unwrap();
         assert_eq!(s.val, serde_json::json!(expected));
     }
+}
+
+#[cfg(feature = "time")]
+#[test]
+fn test_structured_temporal_budget_uses_canonical_projection() {
+    let date = Date::from_calendar_date(2026, Month::April, 9).unwrap();
+    let time = Time::from_hms(12, 0, 0).unwrap();
+    let datetime = PrimitiveDateTime::new(date, time);
+    let instant: UtcDateTime = datetime.assume_utc().into();
+    let cases = [
+        (Value::Date(date), 10),
+        (Value::Time(time), 8),
+        (Value::Time(Time::from_hms_milli(12, 0, 0, 123).unwrap()), 12),
+        (Value::DateTime(datetime), 19),
+        (Value::Instant(instant), 25),
+    ];
+    for (value, bytes) in cases {
+        let mut config = config_with_value("x.val", value);
+        config.set_default_read_policy(
+            ReadPolicy::builder()
+                .conversion_limits(
+                    ConversionLimits::builder()
+                        .operation_limits(
+                            ConversionOperationLimits::builder()
+                                .max_structured_payload_bytes(bytes)
+                                .build(),
+                        )
+                        .build(),
+                )
+                .build(),
+        );
+        let result = config.deserialize::<serde_json::Value>("x.val");
+        assert!(result.is_ok(), "value at {bytes} bytes: {result:?}");
+        config.set_default_read_policy(
+            ReadPolicy::builder()
+                .conversion_limits(
+                    ConversionLimits::builder()
+                        .operation_limits(
+                            ConversionOperationLimits::builder()
+                                .max_structured_payload_bytes(bytes - 1)
+                                .build(),
+                        )
+                        .build(),
+                )
+                .build(),
+        );
+        assert!(config.deserialize::<serde_json::Value>("x.val").is_err());
+    }
+}
+
+#[cfg(feature = "time")]
+#[test]
+fn test_structured_temporal_single_text_limit_uses_projected_bytes() {
+    let date = Date::from_calendar_date(2026, Month::April, 9).unwrap();
+    let time = Time::from_hms(12, 0, 0).unwrap();
+    let datetime = PrimitiveDateTime::new(date, time);
+    let instant: UtcDateTime = datetime.assume_utc().into();
+    for (value, key, projection) in [
+        (Value::Date(date), "date", "2026-04-09"),
+        (Value::Time(time), "time", "12:00:00"),
+        (
+            Value::Time(Time::from_hms_milli(12, 0, 0, 123).unwrap()),
+            "fractional-time",
+            "12:00:00.123",
+        ),
+        (Value::DateTime(datetime), "datetime", "2026-04-09T12:00:00"),
+        (Value::Instant(instant), "instant", "2026-04-09T12:00:00+00:00"),
+    ] {
+        let bytes = projection.len();
+        let mut config = config_with_value(key, value);
+        for (limit, expected_success) in [(bytes, true), (bytes - 1, false)] {
+            config.set_default_read_policy(
+                ReadPolicy::builder()
+                    .conversion_limits(
+                        ConversionLimits::builder()
+                            .structured_limits(
+                                StructuredConversionLimits::builder()
+                                    .max_text_bytes(u64::try_from(limit).unwrap())
+                                    .build(),
+                            )
+                            .build(),
+                    )
+                    .build(),
+            );
+            let result = config.deserialize::<serde_json::Value>(key);
+            assert_eq!(result.is_ok(), expected_success, "{key} at {limit} bytes: {result:?}");
+            if let Ok(value) = result {
+                assert_eq!(value, serde_json::json!(projection));
+            }
+        }
+    }
+}
+
+#[cfg(feature = "time")]
+#[test]
+fn test_structured_temporal_cumulative_budget_includes_date_time_and_utc_instant() {
+    let date = Date::from_calendar_date(2026, Month::April, 9).unwrap();
+    let time = Time::from_hms(12, 0, 0).unwrap();
+    let datetime = PrimitiveDateTime::new(date, time);
+    let instant: UtcDateTime = datetime.assume_utc().into();
+    let mut config = Config::new();
+    config.set("date", date).unwrap();
+    config.set("time", time).unwrap();
+    config.set("datetime", datetime).unwrap();
+    config.set("instant", instant).unwrap();
+    for (limit, expected_success) in [(85, true), (84, false)] {
+        config.set_default_read_policy(
+            ReadPolicy::builder()
+                .conversion_limits(
+                    ConversionLimits::builder()
+                        .operation_limits(
+                            ConversionOperationLimits::builder()
+                                .max_structured_payload_bytes(limit)
+                                .build(),
+                        )
+                        .build(),
+                )
+                .build(),
+        );
+        let result = config.deserialize::<serde_json::Value>("");
+        assert_eq!(
+            result.is_ok(),
+            expected_success,
+            "cumulative payload at {limit} bytes: {result:?}"
+        );
+    }
+}
+
+#[cfg(feature = "time")]
+#[test]
+fn test_structured_temporal_collection_budget_and_section_delegation() {
+    let mut config = Config::new();
+    config
+        .set(
+            "group.times",
+            vec![
+                Time::from_hms(12, 0, 0).unwrap(),
+                Time::from_hms_milli(12, 0, 0, 123).unwrap(),
+            ],
+        )
+        .unwrap();
+    let limits = ConversionLimits::builder()
+        .operation_limits(
+            ConversionOperationLimits::builder()
+                .max_structured_payload_bytes(20)
+                .build(),
+        )
+        .build();
+    config.set_default_read_policy(ReadPolicy::builder().conversion_limits(limits).build());
+    assert!(config.deserialize::<Vec<serde_json::Value>>("group.times").is_ok());
+    assert!(
+        config
+            .section("group")
+            .unwrap()
+            .deserialize::<Vec<serde_json::Value>>("times")
+            .is_ok()
+    );
+
+    let limits = ConversionLimits::builder()
+        .operation_limits(
+            ConversionOperationLimits::builder()
+                .max_structured_payload_bytes(19)
+                .build(),
+        )
+        .build();
+    config.set_default_read_policy(ReadPolicy::builder().conversion_limits(limits).build());
+    assert!(config.deserialize::<Vec<serde_json::Value>>("group.times").is_err());
+    assert!(
+        config
+            .section("group")
+            .unwrap()
+            .deserialize::<Vec<serde_json::Value>>("times")
+            .is_err()
+    );
+}
+
+#[cfg(feature = "time")]
+#[test]
+fn test_structured_temporal_canonical_year_error_keeps_path() {
+    let config = config_with_value(
+        "x.date",
+        Value::Date(Date::from_calendar_date(-1, Month::try_from(4).unwrap(), 9).unwrap()),
+    );
+    let error = config.deserialize::<serde_json::Value>("x.date").unwrap_err();
+    assert_eq!(error.path(), Some("x.date"));
+}
+
+#[cfg(feature = "time")]
+#[test]
+fn test_structured_temporal_interpolation_uses_expanded_text_budget() {
+    let mut config = Config::new();
+    config.set("clock", "12:00:00.123").unwrap();
+    config.set("time", "${clock}").unwrap();
+    for (limit, expected_success) in [(12, true), (11, false)] {
+        config.set_default_read_policy(
+            ReadPolicy::builder()
+                .conversion_limits(
+                    ConversionLimits::builder()
+                        .operation_limits(
+                            ConversionOperationLimits::builder()
+                                .max_structured_payload_bytes(limit)
+                                .build(),
+                        )
+                        .build(),
+                )
+                .build(),
+        );
+        let result = config.deserialize_with::<serde_json::Value>(
+            "time",
+            ConfigDeserializeOptions {
+                interpolate: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(result.is_ok(), expected_success);
+    }
+}
+
+#[cfg(feature = "time")]
+#[test]
+fn test_structured_temporal_preflight_counts_ignored_fields() {
+    #[derive(serde::Deserialize)]
+    struct LabelOnly {
+        #[serde(rename = "label")]
+        _label: String,
+    }
+
+    let mut config = Config::new();
+    config.set("entry.label", "clock").unwrap();
+    config.set("entry.clock", Time::from_hms(12, 0, 0).unwrap()).unwrap();
+    config.set_default_read_policy(
+        ReadPolicy::builder()
+            .conversion_limits(
+                ConversionLimits::builder()
+                    .operation_limits(
+                        ConversionOperationLimits::builder()
+                            .max_structured_payload_bytes(7)
+                            .build(),
+                    )
+                    .build(),
+            )
+            .build(),
+    );
+    let result = config.deserialize_with::<LabelOnly>(
+        "entry",
+        ConfigDeserializeOptions {
+            interpolate: false,
+            unknown_fields: UnknownFieldPolicy::Ignore,
+        },
+    );
+    assert!(
+        result.is_err(),
+        "the ignored 8-byte time must fail the 7-byte preflight"
+    );
+}
+
+#[cfg(feature = "time")]
+#[test]
+fn test_temporal_targets_keep_native_getters_and_require_field_adapters() {
+    let mut config = Config::new();
+    config
+        .set(
+            "temporal.date",
+            Date::from_calendar_date(2026, Month::try_from(4).unwrap(), 9).unwrap(),
+        )
+        .unwrap();
+    config.set("temporal.time", Time::from_hms(12, 0, 0).unwrap()).unwrap();
+    config
+        .set(
+            "temporal.datetime",
+            PrimitiveDateTime::parse(
+                "2026-04-09T12:00:00",
+                &time::format_description::well_known::Iso8601::DEFAULT,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    config
+        .set(
+            "temporal.instant",
+            UtcDateTime::parse("2026-04-09T12:00:00Z", &time::format_description::well_known::Rfc3339).unwrap(),
+        )
+        .unwrap();
+
+    assert_eq!(config.get::<Date>("temporal.date").unwrap().day(), 9);
+    assert_eq!(config.get::<Time>("temporal.time").unwrap().hour(), 12);
+    assert_eq!(config.get::<PrimitiveDateTime>("temporal.datetime").unwrap().hour(), 12);
+    assert_eq!(config.get::<UtcDateTime>("temporal.instant").unwrap().hour(), 12);
+
+    assert!(config.deserialize::<Date>("temporal.date").is_err());
+    assert!(config.deserialize::<Time>("temporal.time").is_err());
+    assert!(config.deserialize::<PrimitiveDateTime>("temporal.datetime").is_err());
+    assert!(config.deserialize::<UtcDateTime>("temporal.instant").is_err());
+
+    let adapted: AdaptedTemporalFields = config.deserialize("temporal").unwrap();
+    assert_eq!(adapted.date.day(), 9);
+    assert_eq!(adapted.time.hour(), 12);
+    assert_eq!(adapted.datetime.hour(), 12);
+    assert_eq!(adapted.instant.hour(), 12);
 }
 
 #[test]

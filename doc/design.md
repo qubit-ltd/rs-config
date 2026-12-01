@@ -444,11 +444,9 @@ schema DSL. Error enums are non-exhaustive; downstream logic should branch on
 
 ### Migration Notes
 
-See the user guide's [qubit-config 0.14 migration steps](user_guide.md#migrating-from-qubit-config-014)
-before upgrading downstream crates. A dependency graph may contain both 0.14
-and 0.16. Public `Config` and `ConfigReader` types from different versions
-cannot be passed across those boundaries. For the dated local manifest
-snapshot, see the [migration section of the user guide](user_guide.md#migrating-from-qubit-config-014).
+For the current upgrade, see the user guide's [qubit-config 0.15 to 0.16 migration](user_guide.md#migrating-from-qubit-config-015-to-016). The separate [0.14 migration](user_guide.md#migrating-from-qubit-config-014) remains for older applications. A dependency graph may contain multiple major/minor crate versions; public `Config` and `ConfigReader` types from different versions cannot cross those boundaries.
+
+The 0.16 time integration replaces the former Chrono feature with `time`. The type mapping is `NaiveDate` → `Date`, `NaiveTime` → `Time`, `NaiveDateTime` → `PrimitiveDateTime`, and `DateTime<Utc>` → `UtcDateTime`. Native getters convert these values directly; structured Serde fields need explicit string parsing adapters because the target types request tuple shapes. Wire V1 retains its schema and historical fractional-second widths, accepts the valid transition-era short forms, and rejects legacy values outside the new type's range rather than truncating them. Source-workspace revision and sibling-path details, together with the current six downstream manifest states, are maintained in the user guide.
 
 Check TOML/YAML mapping member names for empty or invalid dotted keys during
 upgrade. Such input is now rejected as a source parse error before recursion;
@@ -458,13 +456,14 @@ group with the smallest normalized key and its two smallest original names.
 These notes describe the library contract and do not claim validation across
 all downstream applications.
 
-`ConfigError::SourceParseError` includes the public `location` field in 0.15.
+Historical pre-0.16 design note: `ConfigError::SourceParseError` gained the public `location` field during the 0.15 development cycle.
 This changes the public enum-variant layout compared with the pre-0.15
 development baseline and is a source compatibility break for direct
 construction and exhaustive field destructuring. Direct construction must
 specify `location: None` when no coordinate is known; exhaustive destructuring
-should add `..` or bind `location`. A `{ .. }` match needs no change. Version
-0.15 has not been released; this API is part of the upcoming 0.15 contract.
+should add `..` or bind `location`. A `{ .. }` match needs no change. The
+release status and migration target in this note are historical; for the
+current supported contract, use the 0.16 API documentation and migration guide.
 
 The rs-http configuration adapter delegates unknown-key checks and `usize`
 reads to `ConfigReader`. An integer above the platform `usize` range now

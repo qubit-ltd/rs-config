@@ -130,6 +130,38 @@ fn test_nested_composite_preserves_yaml_guard_location_transactionally() {
     assert_eq!(target, before);
 }
 
+#[cfg(feature = "yaml")]
+#[test]
+fn test_nested_composite_preserves_yaml_closer_location_and_leaf_identity() {
+    let leaf = YamlConfigSource::builder()
+        .label("yaml-leaf")
+        .content("ready: true\nvalue: [secret, }\n")
+        .build();
+    let inner = CompositeConfigSource::builder().label("inner").add_source(leaf).build();
+    let outer = CompositeConfigSource::builder()
+        .label("outer")
+        .add_source(inner)
+        .build();
+    let mut target = Config::new();
+    target.set("existing", "kept").unwrap();
+    let before = target.clone();
+
+    let error = target
+        .merge_properties_from_source(&outer)
+        .expect_err("the nested YAML closer error must abort the merge");
+    assert!(matches!(error, ConfigError::SourceParseError { .. }));
+    assert_eq!(error.source_id(), Some("yaml-leaf"));
+    assert_eq!(
+        error
+            .source_location()
+            .map(|location| (location.line(), location.column())),
+        Some((2, Some(17)))
+    );
+    assert!(!error.to_string().contains("secret"));
+    assert!(!format!("{error:?}").contains("secret"));
+    assert_eq!(target, before);
+}
+
 fn nested_chain(edges: usize, limits: SourceLimits) -> CompositeConfigSource {
     let mut source = CompositeConfigSource::builder()
         .limits(limits)
