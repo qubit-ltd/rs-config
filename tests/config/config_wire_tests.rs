@@ -46,6 +46,8 @@ use serde_json::json;
 use serde_json::to_string;
 use serde_json::to_value;
 use serde_json::to_vec;
+#[cfg(feature = "time")]
+use time::UtcDateTime;
 
 const LEGACY_PROPERTY_WIRE: &[u8] = include_bytes!("../fixtures/config-wire-legacy.json");
 const V1_PROPERTY_WIRE: &[u8] = include_bytes!("../fixtures/config-wire-v1.json");
