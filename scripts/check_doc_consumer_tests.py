@@ -33,10 +33,23 @@ VALID_RUST = '''use qubit_config::{Config, ConfigError, ConfigErrorKind};
 use qubit_datatype::DataType;
 fn main() {}
 '''
+VALID_MIGRATION_TOML = '''<!-- consumer-dependencies: time_migration -->
+```toml
+[dependencies]
+qubit-config = { version = "^0.16", features = ["time"] }
+serde = { version = "^1.0", features = ["derive"] }
+time = { version = "^0.3", features = ["serde", "parsing", "formatting", "macros"] }
+```
+'''
+VALID_MIGRATION_RUST = "fn main() {}\n"
 VALID_DOC = VALID_TOML + '''
 <!-- example: config_error_diagnostics -->
 ```rust
 '''+ VALID_RUST + '''```
+''' + VALID_MIGRATION_TOML + '''
+<!-- example: config_time_migration -->
+```rust
+''' + VALID_MIGRATION_RUST + '''```
 '''
 
 
@@ -44,6 +57,30 @@ class DependencyBlockTests(unittest.TestCase):
     def test_valid_bilingual_blocks_are_accepted(self) -> None:
         docs = {"doc/user_guide.md": VALID_DOC, "doc/user_guide.zh_CN.md": VALID_DOC}
         self.assertEqual(CHECKER.validate_documents(docs), [])
+
+    def test_time_migration_dependencies_require_direct_serde_and_time(self) -> None:
+        incomplete = VALID_DOC.replace('serde = { version = "^1.0", features = ["derive"] }\n', "")
+        errors = CHECKER.validate_documents(
+            {"doc/user_guide.md": incomplete, "doc/user_guide.zh_CN.md": VALID_DOC}
+        )
+        self.assertTrue(any("time migration dependencies expected" in error for error in errors))
+
+    def test_time_migration_language_dependency_mismatch_fails(self) -> None:
+        changed = VALID_DOC.replace('features = ["time"]', 'features = ["full"]')
+        errors = CHECKER.validate_documents(
+            {"doc/user_guide.md": VALID_DOC, "doc/user_guide.zh_CN.md": changed}
+        )
+        self.assertTrue(any("time migration dependencies expected" in error for error in errors))
+
+    def test_time_migration_dependency_block_rejects_extra_tables(self) -> None:
+        changed = VALID_DOC.replace(
+            "[dependencies]\nqubit-config = { version = \"^0.16\", features = [\"time\"] }",
+            "[dependencies]\nqubit-config = { version = \"^0.16\", features = [\"time\"] }\n\n[patch.crates-io]",
+        )
+        errors = CHECKER.validate_documents(
+            {"doc/user_guide.md": changed, "doc/user_guide.zh_CN.md": VALID_DOC}
+        )
+        self.assertTrue(any("unexpected TOML tables" in error for error in errors))
 
     def test_missing_and_duplicate_markers_fail(self) -> None:
         self.assertTrue(
@@ -123,6 +160,9 @@ class TemporaryConsumerTests(unittest.TestCase):
         root = Path(directory)
         (root / "examples").mkdir()
         (root / "examples/config_error_diagnostics.rs").write_text(VALID_RUST, encoding="utf-8")
+        (root / "examples/config_time_migration.rs").write_text(
+            VALID_MIGRATION_RUST, encoding="utf-8"
+        )
         fixture = root / FIXTURE_MANIFEST
         fixture.parent.mkdir(parents=True)
         (root / "Cargo.toml").write_text(
@@ -147,18 +187,25 @@ class TemporaryConsumerTests(unittest.TestCase):
                 manifest = tomllib.loads((cwd / "Cargo.toml").read_text(encoding="utf-8"))
                 self.assertEqual(manifest["workspace"], {})
                 self.assertNotIn("dev-dependencies", manifest)
-                self.assertEqual(
-                    manifest["dependencies"],
-                    {
-                        "qubit-config": {"version": "0.16", "path": str(root.resolve())},
-                        "qubit-datatype": {
-                            "version": "0.16",
-                            "path": str((root.parent / "rs-datatype").resolve()),
-                            "default-features": False,
-                            "features": ["converter"],
+                dependencies = manifest["dependencies"]
+                self.assertEqual(dependencies["qubit-config"]["path"], str(root.resolve()))
+                if "qubit-datatype" in dependencies:
+                    self.assertEqual(
+                        dependencies,
+                        {
+                            "qubit-config": {"version": "0.16", "path": str(root.resolve())},
+                            "qubit-datatype": {
+                                "version": "0.16",
+                                "path": str((root.parent / "rs-datatype").resolve()),
+                                "default-features": False,
+                                "features": ["converter"],
+                            },
                         },
-                    },
-                )
+                    )
+                else:
+                    self.assertEqual(set(dependencies), {"qubit-config", "serde", "time"})
+                    self.assertIn(dependencies["qubit-config"]["features"], (["time"], ["full"]))
+                    self.assertEqual((cwd / "src/main.rs").read_text(), VALID_MIGRATION_RUST)
                 (cwd / "Cargo.lock").write_text("generated lockfile", encoding="utf-8")
                 projects.append(cwd)
                 return type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})()
@@ -167,7 +214,7 @@ class TemporaryConsumerTests(unittest.TestCase):
                 CHECKER.subprocess, "run", side_effect=success
             ):
                 self.assertEqual(CHECKER.compile_document_consumers(docs), [])
-            self.assertEqual(len(set(projects)), 2)
+            self.assertEqual(len(set(projects)), 6)
             self.assertTrue(all(not project.exists() for project in projects))
 
     def test_fixture_dependency_mismatch_fails_before_cargo(self) -> None:
@@ -275,6 +322,16 @@ class TemporaryConsumerTests(unittest.TestCase):
             with patch.object(CHECKER, "ROOT", root):
                 errors = CHECKER.compile_document_consumers({"doc/user_guide.md": VALID_DOC, "doc/user_guide.zh_CN.md": VALID_DOC})
             self.assertTrue(any("source" in error.lower() for error in errors))
+
+    def test_displayed_migration_source_must_match_the_canonical_example(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = self._root_with_fixture(directory)
+            changed = VALID_DOC.replace("fn main() {}", "fn main() { println!(\"changed\"); }")
+            documents = {"doc/user_guide.md": changed, "doc/user_guide.zh_CN.md": changed}
+            with patch.object(CHECKER, "ROOT", root), patch.object(CHECKER.subprocess, "run") as run:
+                errors = CHECKER.compile_document_consumers(documents)
+            self.assertTrue(any("displayed time migration source differs" in error for error in errors))
+            self.assertEqual(run.call_count, 2, "only the existing diagnostics consumers should run")
 
 
 if __name__ == "__main__":

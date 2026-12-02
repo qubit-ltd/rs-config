@@ -20,6 +20,7 @@ DEFAULT_CONFIG = ROOT / ".infra/coverage/coverage.json"
 DEFAULT_NON_EXECUTABLE = ROOT / ".infra/coverage/non-executable-files.json"
 DEFAULT_METRIC_OVERRIDES = ROOT / "scripts/coverage-metric-overrides.json"
 METRICS = ("functions", "lines", "regions")
+COVERAGE_PERCENT_TOLERANCE = 1e-10
 
 
 @dataclass(frozen=True)
@@ -179,14 +180,15 @@ def reported_source_summaries(root: Path, coverage: Any, source_dirs: dict[str, 
     return summaries
 
 
-def metric(summary: Any, name: str, source: str) -> tuple[float, int, int]:
+def validated_measurement(
+    values: Any, name: str, source: str, description: str
+) -> tuple[float, int, int]:
     try:
-        values = summary[name]
         raw_percent = values["percent"]
         covered = values["covered"]
         count = values["count"]
     except (KeyError, TypeError) as error:
-        raise CheckerInputError(f"{source}: missing or invalid {name} coverage summary") from error
+        raise CheckerInputError(f"{source}: missing or invalid {name} {description}") from error
     if (
         not isinstance(values, dict)
         or not isinstance(raw_percent, (int, float))
@@ -196,11 +198,31 @@ def metric(summary: Any, name: str, source: str) -> tuple[float, int, int]:
         or not isinstance(count, int)
         or isinstance(count, bool)
     ):
-        raise CheckerInputError(f"{source}: missing or invalid {name} coverage summary")
-    percent = float(raw_percent)
-    if count < 0 or covered < 0 or covered > count or not 0 <= percent <= 100:
-        raise CheckerInputError(f"{source}: invalid {name} coverage counters")
+        raise CheckerInputError(f"{source}: missing or invalid {name} {description}")
+    try:
+        percent = float(raw_percent)
+    except OverflowError as error:
+        raise CheckerInputError(f"{source}: invalid {name} {description}") from error
+    if (
+        not math.isfinite(percent)
+        or count < 0
+        or covered < 0
+        or covered > count
+        or not 0 <= percent <= 100
+    ):
+        raise CheckerInputError(f"{source}: invalid {name} {description}")
+    expected_percent = 0.0 if count == 0 else covered / count * 100.0
+    if abs(percent - expected_percent) > COVERAGE_PERCENT_TOLERANCE:
+        raise CheckerInputError(f"{source}: inconsistent {name} {description}")
     return percent, covered, count
+
+
+def metric(summary: Any, name: str, source: str) -> tuple[float, int, int]:
+    try:
+        values = summary[name]
+    except (KeyError, TypeError) as error:
+        raise CheckerInputError(f"{source}: missing or invalid {name} coverage summary") from error
+    return validated_measurement(values, name, source, "coverage summary")
 
 
 def meets_threshold(name: str, percent: float, threshold: float) -> bool:
@@ -270,24 +292,7 @@ def metric_overrides(
         for name, measurement in evidence["metrics"].items():
             if name not in METRICS or not isinstance(measurement, dict):
                 raise CheckerInputError(f"{source}: evidence contains an unknown metric")
-            try:
-                covered = measurement["covered"]
-                count = measurement["count"]
-                percent = float(measurement["percent"])
-            except (KeyError, TypeError, ValueError) as error:
-                raise CheckerInputError(f"{source}: invalid {name} evidence") from error
-            if (
-                not isinstance(covered, int)
-                or isinstance(covered, bool)
-                or not isinstance(count, int)
-                or isinstance(count, bool)
-                or count < 0
-                or covered < 0
-                or covered > count
-                or not math.isfinite(percent)
-                or not 0 <= percent <= 100
-            ):
-                raise CheckerInputError(f"{source}: invalid {name} evidence")
+            validated_measurement(measurement, name, source, "evidence")
         parsed_minimums: dict[str, float] = {}
         for name, raw_minimum in minimums.items():
             if name not in METRICS:

@@ -33,63 +33,111 @@ The old `chrono` feature is replaced by `time`. Enable `time` on `qubit-config` 
 | `chrono::NaiveDateTime` | `time::PrimitiveDateTime` |
 | `chrono::DateTime<chrono::Utc>` | `time::UtcDateTime` |
 
+<!-- consumer-dependencies: time_migration -->
 ```toml
 [dependencies]
 qubit-config = { version = "^0.16", features = ["time"] }
+serde = { version = "^1.0", features = ["derive"] }
 time = { version = "^0.3", features = ["serde", "parsing", "formatting", "macros"] }
 ```
 
-For individual configuration values, native getters return the replacement types directly:
+The `time` feature enables config conversion support. The application declares `serde` directly for `derive`, and `time` directly because it names these types and their parsing APIs. The example below is one complete consumer: it reads native values with `ConfigReader`, adapts temporal strings for a derived business struct, and checks invalid input through both paths.
 
+<!-- example: config_time_migration -->
 ```rust
-use qubit_config::{Config, ConfigReader};
-use time::{Date, Month, Time};
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut config = Config::new();
-    config.set("job.date", Date::from_calendar_date(2026, Month::January, 2)?)?;
-    config.set("job.start", Time::from_hms(9, 30, 0)?)?;
-    let date: Date = config.get("job.date")?;
-    let start: Time = config.get("job.start")?;
-    assert_eq!(date, Date::from_calendar_date(2026, Month::January, 2)?);
-    assert_eq!(start, Time::from_hms(9, 30, 0)?);
-    Ok(())
-}
-```
-
-For a Serde business struct, annotate each temporal field with a deserializer that reads the canonical string and parses it as the matching `time` type. Direct `Config::deserialize::<T>` into these temporal types is not the replacement for a native getter: their default Serde implementations request tuple shapes while the config structured reader presents temporal scalars as text.
-
-```rust
+use qubit_config::Config;
 use serde::Deserialize;
-use time::{Date, PrimitiveDateTime, Time, UtcDateTime};
+use time::Date;
+use time::PrimitiveDateTime;
+use time::Time;
+use time::UtcDateTime;
 
 mod temporal_text {
-    use serde::{Deserialize, Deserializer, de::Error};
-    use time::{Date, PrimitiveDateTime, Time, UtcDateTime};
-    pub fn date<'de, D: Deserializer<'de>>(d: D) -> Result<Date, D::Error> {
-        Date::parse(&String::deserialize(d)?, &time::format_description::well_known::Iso8601::DEFAULT).map_err(D::Error::custom)
+    use serde::Deserialize;
+    use serde::Deserializer;
+    use serde::de::Error;
+    use time::Date;
+    use time::PrimitiveDateTime;
+    use time::Time;
+    use time::UtcDateTime;
+
+    pub fn date<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Date, D::Error> {
+        Date::parse(
+            &String::deserialize(deserializer)?,
+            &time::format_description::well_known::Iso8601::DEFAULT,
+        )
+        .map_err(D::Error::custom)
     }
-    pub fn time<'de, D: Deserializer<'de>>(d: D) -> Result<Time, D::Error> {
-        Time::parse(&String::deserialize(d)?, &time::format_description::well_known::Iso8601::DEFAULT).map_err(D::Error::custom)
+
+    pub fn time<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Time, D::Error> {
+        Time::parse(
+            &String::deserialize(deserializer)?,
+            &time::format_description::well_known::Iso8601::DEFAULT,
+        )
+        .map_err(D::Error::custom)
     }
-    pub fn datetime<'de, D: Deserializer<'de>>(d: D) -> Result<PrimitiveDateTime, D::Error> {
-        PrimitiveDateTime::parse(&String::deserialize(d)?, &time::format_description::well_known::Iso8601::DEFAULT).map_err(D::Error::custom)
+
+    pub fn datetime<'de, D: Deserializer<'de>>(deserializer: D) -> Result<PrimitiveDateTime, D::Error> {
+        PrimitiveDateTime::parse(
+            &String::deserialize(deserializer)?,
+            &time::format_description::well_known::Iso8601::DEFAULT,
+        )
+        .map_err(D::Error::custom)
     }
-    pub fn instant<'de, D: Deserializer<'de>>(d: D) -> Result<UtcDateTime, D::Error> {
-        UtcDateTime::parse(&String::deserialize(d)?, &time::format_description::well_known::Rfc3339).map_err(D::Error::custom)
+
+    pub fn instant<'de, D: Deserializer<'de>>(deserializer: D) -> Result<UtcDateTime, D::Error> {
+        UtcDateTime::parse(
+            &String::deserialize(deserializer)?,
+            &time::format_description::well_known::Rfc3339,
+        )
+        .map_err(D::Error::custom)
     }
 }
 
 #[derive(Deserialize)]
 struct Schedule {
-    #[serde(deserialize_with = "temporal_text::date")] date: Date,
-    #[serde(deserialize_with = "temporal_text::time")] time: Time,
-    #[serde(deserialize_with = "temporal_text::datetime")] starts_at: PrimitiveDateTime,
-    #[serde(deserialize_with = "temporal_text::instant")] published_at: UtcDateTime,
+    #[serde(deserialize_with = "temporal_text::date")]
+    date: Date,
+    #[serde(deserialize_with = "temporal_text::time")]
+    time: Time,
+    #[serde(deserialize_with = "temporal_text::datetime")]
+    starts_at: PrimitiveDateTime,
+    #[serde(deserialize_with = "temporal_text::instant")]
+    published_at: UtcDateTime,
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut config = Config::new();
+    config.set("schedule.date", "2026-04-09")?;
+    config.set("schedule.time", "12:34:56")?;
+    config.set("schedule.starts_at", "2026-04-09T12:34:56")?;
+    config.set("schedule.published_at", "2026-04-09T12:34:56Z")?;
+
+    let date: Date = config.get("schedule.date")?;
+    let time: Time = config.get("schedule.time")?;
+    let starts_at: PrimitiveDateTime = config.get("schedule.starts_at")?;
+    let published_at: UtcDateTime = config.get("schedule.published_at")?;
+    assert_eq!((date.year(), date.month() as u8, date.day()), (2026, 4, 9));
+    assert_eq!((time.hour(), time.minute(), time.second()), (12, 34, 56));
+    assert_eq!(starts_at.date(), date);
+    assert_eq!(starts_at.time(), time);
+    assert_eq!(published_at.date(), date);
+    assert_eq!(published_at.time(), time);
+
+    let schedule: Schedule = config.deserialize("schedule")?;
+    assert_eq!(schedule.date, date);
+    assert_eq!(schedule.time, time);
+    assert_eq!(schedule.starts_at, starts_at);
+    assert_eq!(schedule.published_at, published_at);
+
+    config.set("schedule.date", "not-a-date")?;
+    assert!(config.get::<Date>("schedule.date").is_err());
+    assert!(config.deserialize::<Schedule>("schedule").is_err());
+    Ok(())
 }
 ```
 
-The field adapters are application code. They keep the config's canonical temporal text explicit and return a Serde error when parsing fails. The `time` feature is required for the config conversion support; applications that name the types or parsing APIs directly also need the direct `time` dependency.
+The assertions check the calendar date, clock time, local date-time, and UTC instant after both reads. Replacing the date with invalid text makes the native getter and structured deserialization return errors.
 
 ### Preserve and migrate stored Wire data
 

@@ -28,7 +28,7 @@ def load_checker():
 
 def summary(functions: float, lines: float, regions: float) -> dict[str, dict[str, float | int]]:
     def counter(percent: float) -> dict[str, float | int]:
-        return {"count": 100, "covered": int(percent), "percent": percent}
+        return {"count": 10_000, "covered": round(percent * 100), "percent": percent}
 
     return {name: counter(value) for name, value in {
         "functions": functions,
@@ -146,13 +146,37 @@ class CoverageFileCheckerTests(unittest.TestCase):
 
     def test_rejects_malformed_metric_counters(self) -> None:
         malformed = summary(100.0, 100.0, 100.0)
-        malformed["lines"]["covered"] = 101
+        malformed["lines"]["covered"] = malformed["lines"]["count"] + 1
         paths = self.write_inputs([
             ("src/checked.rs", malformed),
             ("src/low.rs", summary(100.0, 100.0, 100.0)),
         ])
-        with self.assertRaisesRegex(self.checker.CheckerInputError, "invalid lines coverage counters"):
+        with self.assertRaisesRegex(self.checker.CheckerInputError, "invalid lines coverage summary"):
             self.check(paths)
+
+    def test_report_metrics_require_percentages_consistent_with_counters(self) -> None:
+        for name in ("functions", "lines", "regions"):
+            with self.subTest(metric=name):
+                inconsistent = summary(100, 100, 100)
+                inconsistent[name] = {"covered": 0, "count": 82, "percent": 100.0}
+                paths = self.write_inputs([
+                    ("src/checked.rs", inconsistent),
+                    ("src/low.rs", summary(100, 100, 100)),
+                ])
+                with self.assertRaisesRegex(self.checker.CheckerInputError, f"inconsistent {name}"):
+                    self.check(paths)
+
+    def test_report_metrics_accept_zero_denominator_and_float_rounding(self) -> None:
+        valid = summary(100, 100, 100)
+        valid["functions"] = {"covered": 0, "count": 82, "percent": 0.0}
+        valid["lines"] = {"covered": 1, "count": 3, "percent": 100 / 3 + 1e-11}
+        valid["regions"] = {"covered": 0, "count": 0, "percent": 0.0}
+        for name in ("functions", "lines", "regions"):
+            self.checker.metric({name: valid[name]}, name, "fixture")
+
+        valid["lines"]["percent"] = 100 / 3 + 2e-10
+        with self.assertRaisesRegex(self.checker.CheckerInputError, "inconsistent lines"):
+            self.checker.metric({"lines": valid["lines"]}, "lines", "fixture")
 
     def test_configured_test_only_module_is_not_a_production_coverage_file(self) -> None:
         (self.root / "src/internal_tests.rs").write_text("#[test] fn example() {}\n", encoding="utf-8")
@@ -342,6 +366,44 @@ class CoverageFileCheckerTests(unittest.TestCase):
                 sidecar_path.write_text(json.dumps(sidecar), encoding="utf-8")
             with self.assertRaises(self.checker.CheckerInputError):
                 self.check(paths)
+
+    def test_sidecar_metrics_require_consistent_percentages_and_valid_types(self) -> None:
+        for name in ("functions", "lines", "regions"):
+            with self.subTest(metric=name):
+                entry = self.override({})
+                entry["evidence"]["metrics"][name] = {
+                    "covered": 0, "count": 82, "percent": 100.0,
+                }
+                paths = self.write_inputs([
+                    ("src/checked.rs", summary(100, 100, 100)),
+                    ("src/low.rs", summary(100, 100, 100)),
+                ], ["src/low.rs"], {"src/low.rs": entry})
+                with self.assertRaisesRegex(self.checker.CheckerInputError, f"inconsistent {name} evidence"):
+                    self.check(paths)
+
+        for percent in ("78.0", True):
+            with self.subTest(percent=percent):
+                entry = self.override({})
+                entry["evidence"]["metrics"]["functions"]["percent"] = percent
+                paths = self.write_inputs([
+                    ("src/checked.rs", summary(100, 100, 100)),
+                    ("src/low.rs", summary(100, 100, 100)),
+                ], ["src/low.rs"], {"src/low.rs": entry})
+                with self.assertRaisesRegex(self.checker.CheckerInputError, "invalid functions evidence"):
+                    self.check(paths)
+
+    def test_sidecar_metrics_accept_zero_denominator_and_float_rounding(self) -> None:
+        entry = self.override({})
+        entry["evidence"]["metrics"] = {
+            "functions": {"covered": 0, "count": 82, "percent": 0.0},
+            "lines": {"covered": 1, "count": 3, "percent": 100 / 3 + 1e-11},
+            "regions": {"covered": 0, "count": 0, "percent": 0.0},
+        }
+        paths = self.write_inputs([
+            ("src/checked.rs", summary(100, 100, 100)),
+            ("src/low.rs", summary(100, 100, 100)),
+        ], ["src/low.rs"], {"src/low.rs": entry})
+        self.assertEqual(self.check(paths).errors, ())
 
     def test_exception_must_be_reported(self) -> None:
         paths = self.write_inputs([("src/checked.rs", summary(100, 100, 100))], ["src/low.rs"], {
