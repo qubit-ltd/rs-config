@@ -274,12 +274,33 @@ Wire V1 保持不变。
 ./.infra/bin/prepare-local-path-dependencies.sh
 ```
 
-该命令会补齐 `.infra/ci/local-path-dependencies.tsv` 中列出的同级源码仓库。
-如果缺少 `rs-infra-tools` checkout，基础设施命令会报告
-`error: local rs-infra-tools source is missing at <path>` 并在运行工具前退出。
-已有 checkout 只有在 `origin` 指向预期的 GitHub 仓库、`HEAD` 与 TSV 中固定 SHA
-一致且工作区干净时才会被接受。如果现有开发 checkout 不满足这些检查，请使用固定
-SHA 创建隔离 worktree，并保留原 checkout 不变。
+该命令会补齐 `.infra/ci/local-path-dependencies.tsv` 中列出的路径依赖。已有 checkout
+只有在 `origin` 指向预期的 GitHub 仓库、`HEAD` 与 TSV 中固定 SHA 一致且工作区干净时才会被接受。
+
+<a id="local-path-checkout-recovery"></a>
+### 本地依赖 checkout 不匹配时的恢复方法
+
+如果现有开发 checkout 被占用、SHA 不符或包含未提交改动，请先新建一个隔离的 `rs-config`
+checkout，再按这个候选 checkout 的 `.infra/ci/local-path-dependencies.tsv` 安排依赖。
+该 TSV 是相对路径和固定 SHA 的依据；下图展示当前基线对应的目录布局：
+
+```text
+<隔离根>/rust-common/{rs-config,rs-value,rs-datatype}
+<隔离根>/rust-infra/{rs-infra-tools,rs-infra-ci}
+```
+
+在这些相对位置放置 TSV 指定提交的干净依赖 checkout；也可以先留空缺位置，让准备脚本补齐。
+然后从隔离的 `rs-config` 根目录运行准备脚本，以及后续的 CI、覆盖率或对齐命令：
+
+```bash
+./.infra/bin/prepare-local-path-dependencies.sh
+./.infra/bin/ci-check.sh
+./scripts/check-project-coverage.sh
+./.infra/bin/align-ci.sh
+```
+
+准备脚本会拒绝 SHA 不符或工作区不干净的已有 checkout，不会改动原开发副本。每次本地基础设施
+操作都应从隔离的 `rs-config` 根目录发起，这样脚本会使用该候选自身的 TSV 和相对路径。
 
 ```bash
 # 使用默认 feature 集运行测试
