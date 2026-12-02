@@ -50,7 +50,18 @@ API 文档和测试为准。
 五类文本与组合配置源 builder 提供可选 `label`。非空标签会原样用作诊断来源标识；空标签恢复
 既有默认值，重复调用以最后一次为准，且与 `file`／`content` 调用顺序无关。标签不要求唯一，不能
 包含秘密。它仅用于诊断，不会持久化，也不改变 Wire V1、来源顺序、final 保护或预算记账。嵌套加载中，
-`source_id()` 标识正在扣费的叶子来源，`source_budget_id()` 标识拒绝扣费的局部或聚合预算层。
+累计数据扣费的 `source_id()` 标识正在处理数据的来源（例如 `leaf-b`），而
+`source_budget_id()` 标识拒绝扣费的局部或聚合预算层（例如 `inner`、`outer` 或 `leaf-b`）。
+在 `test_composite_label_propagates_to_nested_budget_attribution` 中，输入字节用例的
+`source_id()` 均为 `leaf-b`，`source_budget_id()` 依次为 `inner`、`outer` 和 `leaf-b`。
+
+来源数扣费使用不同的当前来源：`source_id()` 标识尝试准入子来源的组合来源，
+`source_budget_id()` 标识拒绝此次扣费的作用域。在
+`test_nested_composite_source_count_is_cumulative_per_scope` 中，inner 限额拒绝时两个标识均为
+`inner`；outer 限额为 2 时拒绝后续后代准入，`source_id()` 为 `inner`、`source_budget_id()` 为 `outer`；
+outer 限额为 0 时拒绝进入 inner，两个标识均为 `outer`。固定嵌套深度拒绝会标识将要越界的子来源：
+`test_fixed_source_nesting_limit_and_resource_error_metadata` 报告 `source_id() == "leaf"`、
+`source_budget_id() == "layer-255"`，观察深度为 257。来源数准入先于深度检查，因此来源数错误可能优先返回。
 
 `PropertiesConfigSource`、`EnvConfigSource` 和 `CompositeConfigSource` 始终可用；
 TOML、YAML 和 `.env` 适配器由 feature 控制。组合配置源按照添加顺序加载子项，
