@@ -178,6 +178,12 @@ class CoverageFileCheckerTests(unittest.TestCase):
         with self.assertRaisesRegex(self.checker.CheckerInputError, "inconsistent lines"):
             self.checker.metric({"lines": valid["lines"]}, "lines", "fixture")
 
+    def test_report_metrics_reject_nonzero_percent_with_zero_denominator(self) -> None:
+        invalid = summary(100, 100, 100)
+        invalid["regions"] = {"covered": 0, "count": 0, "percent": 5e-11}
+        with self.assertRaisesRegex(self.checker.CheckerInputError, "inconsistent regions"):
+            self.checker.metric({"regions": invalid["regions"]}, "regions", "fixture")
+
     def test_configured_test_only_module_is_not_a_production_coverage_file(self) -> None:
         (self.root / "src/internal_tests.rs").write_text("#[test] fn example() {}\n", encoding="utf-8")
         paths = self.write_inputs([
@@ -404,6 +410,18 @@ class CoverageFileCheckerTests(unittest.TestCase):
             ("src/low.rs", summary(100, 100, 100)),
         ], ["src/low.rs"], {"src/low.rs": entry})
         self.assertEqual(self.check(paths).errors, ())
+
+    def test_sidecar_metrics_reject_nonzero_percent_with_zero_denominator(self) -> None:
+        entry = self.override({})
+        entry["evidence"]["metrics"]["regions"] = {
+            "covered": 0, "count": 0, "percent": 5e-11,
+        }
+        paths = self.write_inputs([
+            ("src/checked.rs", summary(100, 100, 100)),
+            ("src/low.rs", summary(100, 100, 100)),
+        ], ["src/low.rs"], {"src/low.rs": entry})
+        with self.assertRaisesRegex(self.checker.CheckerInputError, "inconsistent regions evidence"):
+            self.check(paths)
 
     def test_exception_must_be_reported(self) -> None:
         paths = self.write_inputs([("src/checked.rs", summary(100, 100, 100))], ["src/low.rs"], {
