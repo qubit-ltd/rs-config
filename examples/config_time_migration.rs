@@ -6,13 +6,21 @@
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
 
-use qubit_config::{Config, ConfigReader, ConfigSerdeExt};
+use qubit_config::Config;
 use serde::Deserialize;
-use time::{Date, PrimitiveDateTime, Time, UtcDateTime};
+use time::Date;
+use time::PrimitiveDateTime;
+use time::Time;
+use time::UtcDateTime;
 
 mod temporal_text {
-    use serde::{Deserialize, Deserializer, de::Error};
-    use time::{Date, PrimitiveDateTime, Time, UtcDateTime};
+    use serde::Deserialize;
+    use serde::Deserializer;
+    use serde::de::Error;
+    use time::Date;
+    use time::PrimitiveDateTime;
+    use time::Time;
+    use time::UtcDateTime;
 
     pub fn date<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Date, D::Error> {
         Date::parse(
@@ -30,9 +38,7 @@ mod temporal_text {
         .map_err(D::Error::custom)
     }
 
-    pub fn datetime<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<PrimitiveDateTime, D::Error> {
+    pub fn datetime<'de, D: Deserializer<'de>>(deserializer: D) -> Result<PrimitiveDateTime, D::Error> {
         PrimitiveDateTime::parse(
             &String::deserialize(deserializer)?,
             &time::format_description::well_known::Iso8601::DEFAULT,
