@@ -293,21 +293,31 @@ add a reverse business-struct-to-configuration serializer. Wire V1 is unchanged.
 
 ## Testing
 
-Before using local infrastructure commands, prepare the pinned path dependencies
-from the repository root:
+### Recovering from an existing local checkout
+
+The candidate rs-config checkout's `.infra/ci/local-path-dependencies.tsv` is
+the source of truth for dependency paths and fixed SHAs. If an existing local
+checkout is at the wrong revision or has uncommitted changes, first create an
+isolated rs-config checkout, then place clean checkouts at the exact pinned
+relative paths shown by that candidate's TSV, or let the prepare script fill
+missing positions. For this layout, those positions are:
+
+```text
+<隔离根>/rust-common/{rs-config,rs-value,rs-datatype}
+<隔离根>/rust-infra/{rs-infra-tools,rs-infra-ci}
+```
+
+The prepare script rejects an existing checkout with the wrong SHA or a dirty
+working tree. This keeps the original working copy intact. From the isolated
+rs-config root, prepare dependencies and run later CI, coverage, and alignment
+commands:
 
 ```bash
+cd <隔离根>/rust-common/rs-config
 ./.infra/bin/prepare-local-path-dependencies.sh
 ```
 
-This fills the sibling checkouts listed in
-`.infra/ci/local-path-dependencies.tsv`. If the `rs-infra-tools` checkout is
-missing, an infrastructure command reports `error: local rs-infra-tools source
-is missing at <path>` and exits before running its tool. Existing checkouts are
-accepted only when their `origin` identifies the expected GitHub repository,
-their `HEAD` matches the TSV's fixed SHA, and their working tree is clean. If an
-existing development checkout does not meet those checks, use an isolated
-worktree at the pinned SHA and leave the original checkout untouched.
+The normal local commands below continue to run from that rs-config root.
 
 ```bash
 # Run tests with the default feature set
