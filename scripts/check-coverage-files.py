@@ -211,8 +211,12 @@ def validated_measurement(
         or not 0 <= percent <= 100
     ):
         raise CheckerInputError(f"{source}: invalid {name} {description}")
-    expected_percent = 0.0 if count == 0 else covered / count * 100.0
-    if abs(percent - expected_percent) > COVERAGE_PERCENT_TOLERANCE:
+    if count == 0:
+        consistent = percent == 0
+    else:
+        expected_percent = covered / count * 100.0
+        consistent = abs(percent - expected_percent) <= COVERAGE_PERCENT_TOLERANCE
+    if not consistent:
         raise CheckerInputError(f"{source}: inconsistent {name} {description}")
     return percent, covered, count
 
