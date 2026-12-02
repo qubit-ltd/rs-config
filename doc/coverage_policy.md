@@ -8,6 +8,16 @@ production, then applies its own file-level policy to `src/`.
 
 ## Enforcement
 
+Before using the local coverage infrastructure, prepare the pinned sibling
+checkouts from the repository root with
+[`./.infra/bin/prepare-local-path-dependencies.sh`](../README.md#testing). If
+the `rs-infra-tools` checkout is missing, the bootstrap reports
+`error: local rs-infra-tools source is missing at <path>` and exits. Existing
+checkouts must have the expected GitHub `origin`, the exact SHA in
+`.infra/ci/local-path-dependencies.tsv`, and a clean working tree. Use an
+isolated worktree at that fixed SHA when an existing development checkout does
+not match; this keeps its changes intact.
+
 Run the complete local coverage flow with:
 
 ```text

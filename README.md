@@ -293,6 +293,22 @@ add a reverse business-struct-to-configuration serializer. Wire V1 is unchanged.
 
 ## Testing
 
+Before using local infrastructure commands, prepare the pinned path dependencies
+from the repository root:
+
+```bash
+./.infra/bin/prepare-local-path-dependencies.sh
+```
+
+This fills the sibling checkouts listed in
+`.infra/ci/local-path-dependencies.tsv`. If the `rs-infra-tools` checkout is
+missing, an infrastructure command reports `error: local rs-infra-tools source
+is missing at <path>` and exits before running its tool. Existing checkouts are
+accepted only when their `origin` identifies the expected GitHub repository,
+their `HEAD` matches the TSV's fixed SHA, and their working tree is clean. If an
+existing development checkout does not meet those checks, use an isolated
+worktree at the pinned SHA and leave the original checkout untouched.
+
 ```bash
 # Run tests with the default feature set
 cargo test
@@ -319,6 +335,9 @@ full license text.
 Contributions are welcome. Please follow the Rust API guidelines, keep public
 API documentation and tests current, and run `./.infra/bin/align-ci.sh` to format code and
 `./.infra/bin/ci-check.sh` to satisfy CI requirements before submitting a pull request.
+Before running either local infrastructure command, prepare dependencies from
+the repository root with `./.infra/bin/prepare-local-path-dependencies.sh` as
+described above.
 
 ## Author
 
