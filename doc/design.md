@@ -60,9 +60,27 @@ nonempty label is used verbatim as the diagnostic source identifier; an empty
 label restores the prior default, and the last call wins regardless of
 `file`/`content` call order. Labels need not be unique and must not contain
 secrets. They are diagnostic metadata only: they are not persisted and do not
-change Wire V1, source order, final protection, or budget accounting. In nested
-loads, `source_id()` identifies the charging leaf while `source_budget_id()`
-identifies the local or aggregate scope that rejected the charge.
+change Wire V1, source order, final protection, or budget accounting. For a
+cumulative data charge in a nested load, `source_id()` identifies the source
+doing the work (for example, `leaf-b`), while `source_budget_id()` identifies
+the local or aggregate scope that rejected it (for example, `inner`, `outer`,
+or `leaf-b`). In `test_composite_label_propagates_to_nested_budget_attribution`,
+the input-byte cases report `source_id() == "leaf-b"` and respectively report
+`source_budget_id() == "inner"`, `"outer"`, and `"leaf-b"`.
+
+Source-count charges have a different active source: `source_id()` identifies
+the composite whose `load_into` attempted the admission, and
+`source_budget_id()` identifies the scope that rejected it. In
+`test_nested_composite_source_count_is_cumulative_per_scope`, an inner limit
+failure reports `source_id() == "inner"` and `source_budget_id() == "inner"`;
+an outer limit of 2 rejects a later descendant admission with
+`source_id() == "inner"` and `source_budget_id() == "outer"`; an outer limit of
+0 rejects entering the inner composite with both IDs as `"outer"`. A fixed
+nesting-depth rejection instead identifies the child that
+would cross the bound: `test_fixed_source_nesting_limit_and_resource_error_metadata`
+reports `source_id() == "leaf"`, `source_budget_id() == "layer-255"`, and an
+observed depth of 257. Source-count admission runs first, so its error can take
+precedence over the depth rejection.
 
 `PropertiesConfigSource`, `EnvConfigSource`, and `CompositeConfigSource` are
 always available. TOML, YAML, and `.env` adapters are feature-gated. A composite
