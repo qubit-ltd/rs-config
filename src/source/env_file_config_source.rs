@@ -103,7 +103,9 @@ fn map_dotenv_error(label: &str, error: dotenvy::Error) -> ConfigError {
     }
 }
 
-/// Removes recognized inline comment bodies while preserving line endings.
+/// Removes recognized inline comment bodies while preserving existing line
+/// endings and completing an unterminated final assignment after a removed
+/// comment.
 ///
 /// Both the local substitution scanner and dotenvy's value parser need the
 /// comment boundary. Removing comment quotes and escapes before either pass
@@ -119,43 +121,56 @@ fn strip_dotenv_inline_comments(content: &str) -> Cow<'_, str> {
     let mut characters = content.char_indices();
 
     while let Some((index, character)) = characters.next() {
-        if index == scan.physical_line_start
-            && scan.line == DotenvLineState::Complete
-            && is_dotenv_full_comment_line(content, index)
-        {
-            scan.line = DotenvLineState::Comment;
-        }
-
-        if !scan.in_comment && character == '#' && (scan.line == DotenvLineState::WhiteSpace || scan.empty_rhs) {
-            scan.in_comment = true;
-            scan.line = DotenvLineState::Comment;
-        }
-
-        if scan.in_comment && !matches!(character, '\r' | '\n') {
+        if advance_dotenv_comment_scan(content, index, character, &mut scan) {
             let mut normalized = String::with_capacity(content.len());
             normalized.push_str(&content[..index]);
-            scan.line.advance(character);
             append_dotenv_inline_comments_remainder(content, characters, &mut scan, &mut normalized);
             return Cow::Owned(normalized);
         }
-        if !scan.assignment_seen
-            && character == '='
-            && matches!(scan.line, DotenvLineState::Complete | DotenvLineState::WhiteSpace)
-        {
-            scan.assignment_seen = true;
-            scan.empty_rhs = true;
-        } else if scan.empty_rhs && (character == '\r' || !character.is_whitespace()) {
-            scan.empty_rhs = false;
-        }
-        scan.line.advance(character);
-        if character == '\n' {
-            scan.in_comment = false;
-            scan.assignment_seen = false;
-            scan.empty_rhs = false;
-            scan.physical_line_start = index + character.len_utf8();
-        }
     }
     Cow::Borrowed(content)
+}
+
+/// Advances the shared dotenv comment state and reports whether this character
+/// belongs to a comment body that should be removed.
+fn advance_dotenv_comment_scan(
+    content: &str,
+    index: usize,
+    character: char,
+    scan: &mut DotenvCommentState,
+) -> bool {
+    if index == scan.physical_line_start
+        && scan.line == DotenvLineState::Complete
+        && is_dotenv_full_comment_line(content, index)
+    {
+        scan.line = DotenvLineState::Comment;
+    }
+
+    if !scan.in_comment && character == '#' && (scan.line == DotenvLineState::WhiteSpace || scan.empty_rhs) {
+        scan.in_comment = true;
+        scan.line = DotenvLineState::Comment;
+    }
+
+    let remove_character = scan.in_comment && !matches!(character, '\r' | '\n');
+    if !scan.assignment_seen
+        && character == '='
+        && matches!(scan.line, DotenvLineState::Complete | DotenvLineState::WhiteSpace)
+    {
+        scan.assignment_seen = true;
+        scan.empty_rhs = true;
+    } else if scan.empty_rhs && (character == '\r' || !character.is_whitespace()) {
+        scan.empty_rhs = false;
+    }
+    scan.line.advance(character);
+    if character == '\n' {
+        scan.in_comment = false;
+        scan.physical_line_start = index + character.len_utf8();
+        if scan.line == DotenvLineState::Complete {
+            scan.assignment_seen = false;
+            scan.empty_rhs = false;
+        }
+    }
+    remove_character
 }
 
 /// Appends the rest of a comment-normalized input after its first removal.
@@ -177,37 +192,12 @@ fn append_dotenv_inline_comments_remainder(
     output: &mut String,
 ) {
     for (index, character) in characters {
-        if index == scan.physical_line_start
-            && scan.line == DotenvLineState::Complete
-            && is_dotenv_full_comment_line(content, index)
-        {
-            scan.line = DotenvLineState::Comment;
-        }
-
-        if !scan.in_comment && character == '#' && (scan.line == DotenvLineState::WhiteSpace || scan.empty_rhs) {
-            scan.in_comment = true;
-            scan.line = DotenvLineState::Comment;
-        }
-
-        if !scan.in_comment || matches!(character, '\r' | '\n') {
+        if !advance_dotenv_comment_scan(content, index, character, scan) {
             output.push(character);
         }
-        if !scan.assignment_seen
-            && character == '='
-            && matches!(scan.line, DotenvLineState::Complete | DotenvLineState::WhiteSpace)
-        {
-            scan.assignment_seen = true;
-            scan.empty_rhs = true;
-        } else if scan.empty_rhs && (character == '\r' || !character.is_whitespace()) {
-            scan.empty_rhs = false;
-        }
-        scan.line.advance(character);
-        if character == '\n' {
-            scan.in_comment = false;
-            scan.assignment_seen = false;
-            scan.empty_rhs = false;
-            scan.physical_line_start = index + character.len_utf8();
-        }
+    }
+    if scan.in_comment && !content.ends_with('\n') {
+        output.push('\n');
     }
 }
 
@@ -540,12 +530,12 @@ mod preprocessing_tests {
         assert!(matches!(strip_dotenv_inline_comments(input), Cow::Owned(_)));
 
         let unicode = "VALUE=你好 # remove";
-        assert_eq!(strip_dotenv_inline_comments(unicode).as_ref(), "VALUE=你好 ");
+        assert_eq!(strip_dotenv_inline_comments(unicode).as_ref(), "VALUE=你好 \n");
 
         let later_unicode_comment = "PREFIX=你好\nVALUE=x # remove\nLAST=y # trim";
         assert_eq!(
             strip_dotenv_inline_comments(later_unicode_comment).as_ref(),
-            "PREFIX=你好\nVALUE=x \nLAST=y "
+            "PREFIX=你好\nVALUE=x \nLAST=y \n"
         );
     }
 

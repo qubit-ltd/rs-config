@@ -117,6 +117,89 @@ fn test_env_file_empty_value_comment_keeps_following_assignments() {
 }
 
 #[test]
+fn test_env_file_multiline_assignment_keeps_trailing_hash_value() {
+    for quote in ['\'', '"'] {
+        for newline in ["\n", "\r\n"] {
+            for prefix_comment in ["", "# removable comment"] {
+                let prefix_comment = if prefix_comment.is_empty() {
+                    String::new()
+                } else {
+                    format!("{prefix_comment}{newline}")
+                };
+                let input = format!("{prefix_comment}A={quote}first{newline}last{quote}=#literal{newline}B=keep{newline}");
+                let source = EnvFileConfigSource::from_content(input.clone());
+                let loaded = source
+                    .load()
+                    .expect("the multiline assignment should retain its trailing hash value");
+                let from_source = Config::from_source(&source).expect("dotenv source should load");
+                let directory = tempfile::tempdir().expect("temporary directory should be created");
+                let path = directory.path().join("multiline-hash.env");
+                std::fs::write(&path, input).expect("dotenv file should be written");
+                let from_file = Config::from_env_file(&path).expect("dotenv file should load");
+                let composite = CompositeConfigSource::builder().add_source(source).build();
+                let mut merged = Config::new();
+                merged
+                    .merge_properties_from_source(&composite)
+                    .expect("composite dotenv source should load");
+
+                for config in [&loaded, &from_source, &from_file, &merged] {
+                    assert_eq!(
+                        config.get::<String>("A").unwrap(),
+                        format!("first{newline}last=#literal"),
+                        "quote={quote:?}, newline={newline:?}, prefix={prefix_comment:?}"
+                    );
+                    assert_eq!(config.get::<String>("B").unwrap(), "keep");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn test_env_file_final_inline_comment_completes_assignment() {
+    for newline in ["", "\n", "\r\n"] {
+        for prefix_comment in ["", "# removable comment"] {
+            let prefix_comment = if prefix_comment.is_empty() {
+                String::new()
+            } else {
+                format!("{prefix_comment}{}", if newline.is_empty() { "\n" } else { newline })
+            };
+            for rhs in ["", "x"] {
+                for separator in ["", " ", "\t"] {
+                    if rhs == "x" && separator.is_empty() {
+                        continue;
+                    }
+                    let expected = rhs.trim();
+                    let input = format!("{prefix_comment}A={rhs}{separator}# note{newline}");
+                    let source = EnvFileConfigSource::from_content(input.clone());
+                    let loaded = source
+                        .load()
+                        .unwrap_or_else(|error| panic!("input {input:?} should load: {error:?}"));
+                    let from_source = Config::from_source(&source).expect("dotenv source should load");
+                    let directory = tempfile::tempdir().expect("temporary directory should be created");
+                    let path = directory.path().join("final-comment.env");
+                    std::fs::write(&path, input).expect("dotenv file should be written");
+                    let from_file = Config::from_env_file(&path).expect("dotenv file should load");
+                    let composite = CompositeConfigSource::builder().add_source(source).build();
+                    let mut merged = Config::new();
+                    merged
+                        .merge_properties_from_source(&composite)
+                        .expect("composite dotenv source should load");
+
+                    for config in [&loaded, &from_source, &from_file, &merged] {
+                        assert_eq!(
+                            config.get::<String>("A").unwrap(),
+                            expected,
+                            "newline={newline:?}, prefix={prefix_comment:?}, rhs={rhs:?}, separator={separator:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn test_env_file_full_line_comment_quote_does_not_affect_inline_comment() {
     let source = EnvFileConfigSource::from_content("# \"dangling\nA=ok  # '\nB=${HOME}\n");
     let config = source
