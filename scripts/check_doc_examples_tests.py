@@ -69,6 +69,7 @@ class RequiredGuideExamplesTests(unittest.TestCase):
         for example_id in (
             "config_policy_restore", "config_numeric_map_keys", "config_guide_sources",
             "config_custom_target", "config_read_policy", "config_structured_guide", "config_error_diagnostics",
+            "config_time_migration",
         ):
             self.assertEqual(
                 CHECKER.EXAMPLE_DOCS[example_id],

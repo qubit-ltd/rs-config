@@ -19,37 +19,60 @@
 | `chrono::NaiveDateTime` | `time::PrimitiveDateTime` |
 | `chrono::DateTime<chrono::Utc>` | `time::UtcDateTime` |
 
+<!-- consumer-dependencies: time_migration -->
 ```toml
 [dependencies]
 qubit-config = { version = "^0.16", features = ["time"] }
+serde = { version = "^1.0", features = ["derive"] }
 time = { version = "^0.3", features = ["serde", "parsing", "formatting", "macros"] }
 ```
 
-单项读取可直接使用原生 getter：
+启用 `time` feature 后，配置转换才能支持这些类型。示例直接依赖带 `derive` feature 的 `serde`，也直接依赖 `time`，因为应用代码会使用其中的类型和解析 API。下面给出完整的调用示例：通过 `ConfigReader` 读取原生时间值，用适配器把时间文本转换为派生反序列化的业务结构体，并分别检查两种读取方式遇到无效输入时的错误。
 
+<!-- example: config_time_migration -->
 ```rust
-use qubit_config::{Config, ConfigReader};
-use time::{Date, Month, Time};
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut config = Config::new();
-    config.set("job.date", Date::from_calendar_date(2026, Month::January, 2)?)?;
-    config.set("job.start", Time::from_hms(9, 30, 0)?)?;
-    let date: Date = config.get("job.date")?;
-    let start: Time = config.get("job.start")?;
-    assert_eq!(date, Date::from_calendar_date(2026, Month::January, 2)?);
-    assert_eq!(start, Time::from_hms(9, 30, 0)?);
-    Ok(())
-}
-```
-
-业务结构体要为 `Date`、`Time`、`PrimitiveDateTime`、`UtcDateTime` 字段分别添加 `#[serde(deserialize_with = "...")]` 适配器。适配器先读取 `String`，前三种使用 `Iso8601::DEFAULT` 解析，UTC instant 使用 `Rfc3339`。直接把这些类型交给 `Config::deserialize` 会遇到 Serde 元组形状与配置时间标量文本不匹配的问题。适配器由应用实现，解析失败会返回 Serde 错误；原生 getter 不受影响。
-
-例如，以下结构体中的适配器由应用模块提供，并按前述格式解析字段：
-
-```rust
+use qubit_config::{Config, ConfigReader, ConfigSerdeExt};
 use serde::Deserialize;
 use time::{Date, PrimitiveDateTime, Time, UtcDateTime};
+
+mod temporal_text {
+    use serde::{Deserialize, Deserializer, de::Error};
+    use time::{Date, PrimitiveDateTime, Time, UtcDateTime};
+
+    pub fn date<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Date, D::Error> {
+        Date::parse(
+            &String::deserialize(deserializer)?,
+            &time::format_description::well_known::Iso8601::DEFAULT,
+        )
+        .map_err(D::Error::custom)
+    }
+
+    pub fn time<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Time, D::Error> {
+        Time::parse(
+            &String::deserialize(deserializer)?,
+            &time::format_description::well_known::Iso8601::DEFAULT,
+        )
+        .map_err(D::Error::custom)
+    }
+
+    pub fn datetime<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<PrimitiveDateTime, D::Error> {
+        PrimitiveDateTime::parse(
+            &String::deserialize(deserializer)?,
+            &time::format_description::well_known::Iso8601::DEFAULT,
+        )
+        .map_err(D::Error::custom)
+    }
+
+    pub fn instant<'de, D: Deserializer<'de>>(deserializer: D) -> Result<UtcDateTime, D::Error> {
+        UtcDateTime::parse(
+            &String::deserialize(deserializer)?,
+            &time::format_description::well_known::Rfc3339,
+        )
+        .map_err(D::Error::custom)
+    }
+}
 
 #[derive(Deserialize)]
 struct Schedule {
@@ -62,7 +85,39 @@ struct Schedule {
     #[serde(deserialize_with = "temporal_text::instant")]
     published_at: UtcDateTime,
 }
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut config = Config::new();
+    config.set("schedule.date", "2026-04-09")?;
+    config.set("schedule.time", "12:34:56")?;
+    config.set("schedule.starts_at", "2026-04-09T12:34:56")?;
+    config.set("schedule.published_at", "2026-04-09T12:34:56Z")?;
+
+    let date: Date = config.get("schedule.date")?;
+    let time: Time = config.get("schedule.time")?;
+    let starts_at: PrimitiveDateTime = config.get("schedule.starts_at")?;
+    let published_at: UtcDateTime = config.get("schedule.published_at")?;
+    assert_eq!((date.year(), date.month() as u8, date.day()), (2026, 4, 9));
+    assert_eq!((time.hour(), time.minute(), time.second()), (12, 34, 56));
+    assert_eq!(starts_at.date(), date);
+    assert_eq!(starts_at.time(), time);
+    assert_eq!(published_at.date(), date);
+    assert_eq!(published_at.time(), time);
+
+    let schedule: Schedule = config.deserialize("schedule")?;
+    assert_eq!(schedule.date, date);
+    assert_eq!(schedule.time, time);
+    assert_eq!(schedule.starts_at, starts_at);
+    assert_eq!(schedule.published_at, published_at);
+
+    config.set("schedule.date", "not-a-date")?;
+    assert!(config.get::<Date>("schedule.date").is_err());
+    assert!(config.deserialize::<Schedule>("schedule").is_err());
+    Ok(())
+}
 ```
+
+断言会检查两种读取结果中的日期、时刻、本地日期时间和 UTC 时刻。将日期替换为无效文本后，原生 getter 和结构化反序列化都会返回错误。
 
 Wire V1 schema 与历史小数秒规范宽度保持不变；过渡期生成的有效短格式仍可读，重新编码会规范化，格式错误仍会失败。旧 Chrono 数据中可能含有 `time` 无法表示的年份、范围或闰秒。升级读取端前，先用旧版本读取这些数据，再按业务规则拒绝、保留原始文本或执行明确批准的转换；不要静默截断或归一化。转换后用新版本写入并回读核验。
 
