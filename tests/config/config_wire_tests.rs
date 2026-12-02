@@ -1892,7 +1892,8 @@ fn test_config_wire_read_options_presence_matrix() {
     }
 }
 
-/// Verifies control characters are escaped only when representation paths are displayed.
+/// Verifies control characters are escaped only when representation paths are
+/// displayed.
 #[test]
 fn test_wire_representation_display_escapes_property_pointer_segments() {
     for name in [
@@ -1909,8 +1910,8 @@ fn test_wire_representation_display_escapes_property_pointer_segments() {
         let expected_path = format!("/properties/{escaped_name}/value");
 
         for wire in [legacy, v1] {
-            let ordinary_error = from_value::<Config>(wire.clone())
-                .expect_err("malformed property attributes must fail ordinary Serde");
+            let ordinary_error =
+                from_value::<Config>(wire.clone()).expect_err("malformed property attributes must fail ordinary Serde");
             assert!(!ordinary_error.to_string().chars().any(char::is_control));
 
             let error = Config::decode_json_slice(wire.to_string().as_bytes())
@@ -1923,17 +1924,15 @@ fn test_wire_representation_display_escapes_property_pointer_segments() {
                 other => panic!("unexpected error variant: {other:?}"),
             }
             let display = error.to_string();
-            assert!(
-                !display.chars().any(char::is_control),
-                "raw control in {display:?}"
-            );
+            assert!(!display.chars().any(char::is_control), "raw control in {display:?}");
             assert!(display.contains("/properties/"));
             assert!(display.contains("line\\nfeed") || !name.contains('\n'));
         }
     }
 }
 
-/// Verifies ordinary Serde and bounded decoding escape mismatched embedded names.
+/// Verifies ordinary Serde and bounded decoding escape mismatched embedded
+/// names.
 #[test]
 fn test_wire_name_mismatch_displays_escape_controls_for_legacy_and_v1() {
     for name in [
@@ -1944,17 +1943,14 @@ fn test_wire_name_mismatch_displays_escape_controls_for_legacy_and_v1() {
         "tilde~slash/",
     ] {
         let mut config = Config::new();
-        config
-            .set("safe.key", 1_u16)
-            .expect("valid property should be set");
+        config.set("safe.key", 1_u16).expect("valid property should be set");
         let mut v1 = to_value(&config).expect("config should serialize");
         v1["properties"]["safe.key"]["name"] = json!(name);
         let mut legacy = v1.clone();
         legacy.as_object_mut().expect("wire object").remove("version");
 
         for wire in [legacy, v1] {
-            let serde_error =
-                from_value::<Config>(wire.clone()).expect_err("mismatch must fail Serde");
+            let serde_error = from_value::<Config>(wire.clone()).expect_err("mismatch must fail Serde");
             let serde_display = serde_error.to_string();
             assert!(
                 !serde_display.chars().any(char::is_control),
@@ -1973,10 +1969,7 @@ fn test_wire_name_mismatch_displays_escape_controls_for_legacy_and_v1() {
                 other => panic!("unexpected bounded error variant: {other:?}"),
             }
             let display = decode_error.to_string();
-            assert!(
-                !display.chars().any(char::is_control),
-                "raw control in {display:?}"
-            );
+            assert!(!display.chars().any(char::is_control), "raw control in {display:?}");
             assert!(display.contains("\\n") || !name.contains('\n'));
         }
     }

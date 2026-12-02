@@ -90,9 +90,7 @@ fn test_env_file_empty_value_comment_keeps_following_assignments() {
     let composite = CompositeConfigSource::builder().add_source(invalid).build();
     let mut target = Config::new();
     target.set("existing", "kept").unwrap();
-    let _error = composite
-        .load()
-        .expect_err("invalid composite child should fail");
+    let _error = composite.load().expect_err("invalid composite child should fail");
     let _error = target
         .merge_properties_from_source(&composite)
         .expect_err("failed composite merge should preserve its target");
