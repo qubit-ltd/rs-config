@@ -248,6 +248,19 @@ def _fixture_dependency_matches(
     return True
 
 
+def _run_cargo(project: Path, environment: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    """Run one isolated consumer while resolving rustup from the repository root."""
+    manifest = (project / "Cargo.toml").resolve()
+    command = ["cargo", "run", "--manifest-path", str(manifest)]
+    return subprocess.run(
+        command,
+        cwd=ROOT,
+        env=environment,
+        text=True,
+        capture_output=True,
+    )
+
+
 def compile_document_consumers(documents: dict[str, str]) -> list[str]:
     errors: list[str] = []
     # Validate document structure before consulting the checked-in fixture so
@@ -305,16 +318,10 @@ def compile_document_consumers(documents: dict[str, str]) -> list[str]:
             (project / "src/main.rs").write_text(code, encoding="utf-8")
             environment = os.environ.copy()
             environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "target" / "doc-consumer"))
-            command = ["cargo", "run"]
+            command = ["cargo", "run", "--manifest-path", str((project / "Cargo.toml").resolve())]
             print(f"{path}: source={source}")
             print(f"{path}: command={' '.join(command)}")
-            result = subprocess.run(
-                command,
-                cwd=project,
-                env=environment,
-                text=True,
-                capture_output=True,
-            )
+            result = _run_cargo(project, environment)
             if result.returncode:
                 detail = (result.stdout + result.stderr).strip()
                 errors.append(f"{path}: {' '.join(command)} failed ({result.returncode}): {detail}")
@@ -351,16 +358,10 @@ def compile_document_consumers(documents: dict[str, str]) -> list[str]:
                 (project / "src/main.rs").write_text(migration_code, encoding="utf-8")
                 environment = os.environ.copy()
                 environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "target" / "doc-consumer"))
-                command = ["cargo", "run"]
+                command = ["cargo", "run", "--manifest-path", str((project / "Cargo.toml").resolve())]
                 print(f"{path}: source={migration_source}, qubit-config feature={feature_set}")
                 print(f"{path}: command={' '.join(command)}")
-                result = subprocess.run(
-                    command,
-                    cwd=project,
-                    env=environment,
-                    text=True,
-                    capture_output=True,
-                )
+                result = _run_cargo(project, environment)
                 if result.returncode:
                     detail = (result.stdout + result.stderr).strip()
                     errors.append(
