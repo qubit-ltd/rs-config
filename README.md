@@ -313,7 +313,9 @@ rs-config root, prepare dependencies and run later CI, coverage, and alignment
 commands:
 
 ```bash
-cd <隔离根>/rust-common/rs-config
+# Set this to the directory containing rust-common/ and rust-infra/.
+ISOLATION_ROOT=/path/to/isolated-root
+cd "$ISOLATION_ROOT/rust-common/rs-config"
 ./.infra/bin/prepare-local-path-dependencies.sh
 ```
 
