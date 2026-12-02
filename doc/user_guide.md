@@ -502,9 +502,11 @@ assignment rejected by the `outer` composite reports `leaf-b` as the source
 and `outer` as the budget scope. Labels do not change source order,
 final-property checks, or budget accounting.
 
-For a source-count rejection, `source_id()` identifies the composite
-requesting admission of the child, while `source_budget_id()` identifies the
-scope whose source-count budget rejected that admission. The fixed 256-edge
+For a source-count rejection, `source_id()` identifies the source that
+reported the admission charge. Built-in composites report their own
+descendant admissions, and a custom source can report admissions through
+`SourceLoadContext::consume_sources`; `source_budget_id()` identifies the
+scope whose source-count budget rejected the charge. The fixed 256-edge
 composite-depth guard is a separate case: `source_id()` identifies the child
 that was not entered, and `source_budget_id()` carries the root label to help
 locate the execution tree. This root label is diagnostic context, not an
@@ -1193,8 +1195,11 @@ the scope root is not counted. Entering a nested composite costs one admission,
 and each source that composite later enters also costs one in every enclosing
 scope. For `outer -> inner -> leaf-a, leaf-b`, `outer` needs a limit of 3 and
 `inner` needs a limit of 2. Each load starts with fresh budgets. This count
-limits admitted sources, not composite nesting depth. Raising it or using
-`SourceLimits::unbounded()` does not make arbitrarily deep chains safe for the
+limits admitted sources, not composite nesting depth. A custom source that
+admits descendants must report each charge with
+`SourceLoadContext::consume_sources`; the reported source is the source whose
+load made that call. Raising the limit or using `SourceLimits::unbounded()`
+does not make arbitrarily deep chains safe for the
 thread stack. Independently, the executor rejects built-in composite dispatch
 beyond 256 active child edges (root depth zero) as `SourceLimitExceeded` with
 `SourceLimitKind::SourceNestingDepth`; this fixed guard cannot be raised or
@@ -1210,7 +1215,7 @@ It is cumulative across the source and all enclosing composite scopes. Parser
 nesting depth is checked independently for each input, with its root at zero.
 YAML measures nested collections. TOML uses a conservative structural upper
 bound (each dotted key segment may count as two levels, with array/inline
-containers adding levels), so it is not equivalent to semantic `max_depth`.
+containers adding levels), so it is not equivalent to semantic `max_nesting_depth`.
 The existing `max_nodes`, `max_properties`, and `max_nesting_depth` checks still
 run while flattening the backend AST. Parser limits reduce admitted work but do
 not promise a strict allocation or CPU ceiling; one large scanner token and the
@@ -1395,7 +1400,8 @@ instead of parsing the display text.
 Read `budget_error()` for the structured limit kind. For ordinary data charges,
 `source_id()` identifies the source doing the work and `source_budget_id()`
 identifies the rejecting local or aggregate scope. For source-count failures,
-`source_id()` identifies the composite requesting child admission. The fixed
+`source_id()` identifies the source that reported the admission charge,
+including a custom source using `SourceLoadContext::consume_sources`. The fixed
 depth guard reports the child that was not entered and uses the root label as
 `source_budget_id()` to locate the execution tree; that label is not an
 adjustable threshold. Flatten deeper compositions to preserve source order,
