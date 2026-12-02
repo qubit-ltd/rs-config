@@ -124,11 +124,12 @@ pub enum ConfigError {
         source_id: String,
         /// Identifier of the local or aggregate budget that rejected usage.
         /// For ordinary data charges, `source_id` identifies the source doing
-        /// the work. A source-count rejection identifies the composite
-        /// requesting the child admission. The fixed composite-depth guard is
-        /// a special case: `source_id` identifies the child that was not
-        /// entered, while this field identifies the root label of the
-        /// execution tree.
+        /// the work. A source-count rejection identifies the source that
+        /// reported the admission charge; a custom source can report charges
+        /// through `SourceLoadContext::consume_sources`. The fixed
+        /// composite-depth guard is a special case: `source_id`
+        /// identifies the child that was not entered, while this field
+        /// identifies the root label of the execution tree.
         budget_id: String,
         /// Bounded resource dimension.
         kind: SourceLimitKind,
@@ -595,10 +596,11 @@ impl ConfigError {
     /// source context, or a final-property merge conflict.
     ///
     /// For ordinary source-limit errors this identifies the source doing the
-    /// work. A source-count error identifies the composite requesting child
-    /// admission. The fixed composite-depth guard instead identifies the
-    /// child source that was not entered; its budget identifier is the root
-    /// label used to locate the execution tree.
+    /// work. A source-count error identifies the source that reported the
+    /// admission charge; custom sources can report charges through
+    /// `SourceLoadContext::consume_sources`. The fixed composite-depth guard
+    /// instead identifies the child source that was not entered; its budget
+    /// identifier is the root label used to locate the execution tree.
     ///
     /// # Returns
     ///
@@ -606,7 +608,7 @@ impl ConfigError {
     /// resource-limit, source-originated key-conflict, source assignment key,
     /// and final-property merge errors; otherwise `None`. For the fixed
     /// composite-depth guard, this is the rejected child; for a source-count
-    /// rejection, it is the composite requesting admission.
+    /// rejection, it is the source that reported the admission charge.
     #[must_use]
     #[inline]
     pub fn source_id(&self) -> Option<&str> {

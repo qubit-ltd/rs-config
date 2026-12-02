@@ -69,8 +69,11 @@ the input-byte cases report `source_id() == "leaf-b"` and respectively report
 `source_budget_id() == "inner"`, `"outer"`, and `"leaf-b"`.
 
 Source-count charges have a different active source: `source_id()` identifies
-the composite whose `load_into` attempted the admission, and
-`source_budget_id()` identifies the scope that rejected it. In
+the source whose `load_into` reported the admission charge. Built-in composites
+report their own descendant admissions; a custom source may report admissions
+through the public `SourceLoadContext::consume_sources` method. The identifier
+is therefore not necessarily a composite. `source_budget_id()` identifies the
+scope that rejected the charge. In
 `test_nested_composite_source_count_is_cumulative_per_scope`, an inner limit
 failure reports `source_id() == "inner"` and `source_budget_id() == "inner"`;
 an outer limit of 2 rejects a later descendant admission with
@@ -361,8 +364,12 @@ composite's descendants are also charged to every enclosing scope. For
 `outer -> inner -> leaf-a, leaf-b`, `outer` needs a limit of 3 and `inner`
 needs 2. Counting is by admission, including empty or later-overridden
 sources, rather than by unique objects or final properties. A new load gets
-fresh budgets. Custom sources remain responsible for reporting their own work.
-This count limits admitted sources, not composite nesting depth.
+fresh budgets. Custom sources remain responsible for reporting their own descendant-source
+admissions through `SourceLoadContext::consume_sources`; such a rejection
+identifies that custom source through `source_id()` and the rejecting budget
+scope through `source_budget_id()`. This count is by reported admission, not
+inferred from a custom source's final output layer. It limits admitted sources,
+not composite nesting depth.
 
 The [composite resource probe record](composite-resource-probe-20261106T065653653Z-81411945.md)
 contains the historical RSC-R03 matrix. Its raised and unbounded 1,025-edge

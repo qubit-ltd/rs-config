@@ -55,7 +55,8 @@ API 文档和测试为准。
 在 `test_composite_label_propagates_to_nested_budget_attribution` 中，输入字节用例的
 `source_id()` 均为 `leaf-b`，`source_budget_id()` 依次为 `inner`、`outer` 和 `leaf-b`。
 
-来源数扣费使用不同的当前来源：`source_id()` 标识尝试准入子来源的组合来源，
+来源数扣费使用不同的当前来源：`source_id()` 标识报告准入扣减的来源。内置组合来源报告其后代准入；
+自定义来源也可通过公开的 `SourceLoadContext::consume_sources` 方法报告准入，因此该标识不一定是组合来源。
 `source_budget_id()` 标识拒绝此次扣费的作用域。在
 `test_nested_composite_source_count_is_cumulative_per_scope` 中，inner 限额拒绝时两个标识均为
 `inner`；outer 限额为 2 时拒绝后续后代准入，`source_id()` 为 `inner`、`source_budget_id()` 为 `outer`；
@@ -252,7 +253,9 @@ crate 为不同操作使用相互独立的资源域，而不是共享一个计�
 进入嵌套 composite 会在父作用域计 1；该 composite 后续准入的所有后代也会在每个外层作用域计费。
 例如 `outer -> inner -> leaf-a, leaf-b` 中，`outer` 至少需要 3，`inner` 至少需要 2。
 计数按准入次数计算，包括空来源和后来被覆盖的配置层，不按对象去重或最终属性数计算；每次加载都会重置预算。
-自定义来源仍须自行报告其工作量。此限额约束准入来源数，不约束 composite 嵌套深度。
+自定义来源仍须通过 `SourceLoadContext::consume_sources` 报告后代来源准入；发生拒绝时，
+`source_id()` 标识该自定义来源，`source_budget_id()` 标识拒绝扣减的预算作用域。计数按报告的准入次数计算，
+不能从自定义来源最终输出层推断。此限额约束准入来源数，不约束 composite 嵌套深度。
 历史 RSC-R03 [组合来源资源探测记录](composite-resource-probe-20261106T065653653Z-81411945.md)
 显示在固定执行器保护加入前，提高或取消来源数限额时，1,025 条边的深链曾触发栈溢出；该结果促成独立的固定执行器保护。
 当前内置 composite 调度在第 257 条活动子来源边返回 `SourceLimitExceeded` 和
