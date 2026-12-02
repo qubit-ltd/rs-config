@@ -22,7 +22,104 @@ cache_root="$cache_home/rs-infra"
 mkdir -p "$cache_root/sources" "$cache_root/tools" "$cache_root/locks" "$cache_root/build/manager"
 manager_repo=https://github.com/qubit-ltd/rs-infra-tools.git
 
-if [[ -n "${RS_INFRA_SHARED_ROOT:-}" && -x "${RS_INFRA_TOOLS_BIN:-}" ]]; then
+github_repository_path() {
+    local source="$1" path
+    case "$source" in
+        https://github.com/*) path=${source#https://github.com/} ;;
+        git@github.com:*) path=${source#git@github.com:} ;;
+        *) return 1 ;;
+    esac
+    path=${path%.git}
+    [[ "$path" == */* && "${path#*/}" != */* && "$path" != /* ]] || return 1
+    printf '%s\n' "$path"
+}
+
+same_github_repository() {
+    local expected_path actual_path
+    expected_path=$(github_repository_path "$1") || return 1
+    actual_path=$(github_repository_path "$2") || return 1
+    [[ "$expected_path" == "$actual_path" ]]
+}
+
+local_manager_root=
+local_manager_revision=
+resolve_local_manager() {
+    local table="$project_root/.infra/ci/local-path-dependencies.tsv"
+    [[ -f "$table" ]] || return 1
+    local relative_path source revision line_number=0 found=false
+    while IFS=$'\t' read -r relative_path source revision; do
+        line_number=$((line_number + 1))
+        relative_path=${relative_path%$'\r'}
+        source=${source%$'\r'}
+        revision=${revision%$'\r'}
+        [[ -z "$relative_path" || "$relative_path" == \#* ]] && continue
+        [[ -n "$source" && -n "$revision" ]] || {
+            echo "error: invalid local path dependency entry at $table:$line_number" >&2
+            return 2
+        }
+        [[ "$source" == "$manager_repo" ]] || continue
+        [[ "$found" == false ]] || {
+            echo "error: multiple rs-infra-tools entries in $table" >&2
+            return 2
+        }
+        [[ "$relative_path" != /* && "$relative_path" != *$'\t'* && "$revision" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "error: rs-infra-tools local source requires a relative path and exact lowercase Git SHA" >&2
+            return 2
+        }
+        local candidate="$project_root/$relative_path" git_root actual_source actual_revision actual_status
+        [[ -d "$candidate" && ( -d "$candidate/.git" || -f "$candidate/.git" ) ]] || {
+            echo "error: local rs-infra-tools source is missing at $candidate" >&2
+            return 3
+        }
+        candidate=$(cd "$candidate" && pwd -P) || return 2
+        git_root=$(git -C "$candidate" rev-parse --show-toplevel 2>/dev/null) || {
+            echo "error: cannot resolve local rs-infra-tools Git root at $candidate" >&2
+            return 2
+        }
+        git_root=$(cd "$git_root" && pwd -P) || return 2
+        [[ "$git_root" == "$candidate" ]] || {
+            echo "error: local rs-infra-tools source is not a checkout root: $candidate" >&2
+            return 2
+        }
+        actual_source=$(git -C "$candidate" remote get-url origin 2>/dev/null) || {
+            echo "error: cannot read local rs-infra-tools origin at $candidate" >&2
+            return 2
+        }
+        same_github_repository "$actual_source" "$manager_repo" || {
+            echo "error: local rs-infra-tools origin mismatch: expected $manager_repo, got $actual_source" >&2
+            return 2
+        }
+        actual_revision=$(git -C "$candidate" rev-parse HEAD 2>/dev/null) || return 2
+        [[ "$actual_revision" == "$revision" ]] || {
+            echo "error: local rs-infra-tools SHA mismatch: expected $revision, got $actual_revision" >&2
+            return 2
+        }
+        actual_status=$(git -C "$candidate" status --porcelain --untracked-files=all 2>/dev/null) || return 2
+        [[ -z "$actual_status" ]] || {
+            echo "error: local rs-infra-tools checkout is dirty at $revision:" >&2
+            printf '%s\n' "$actual_status" >&2
+            return 2
+        }
+        local_manager_root=$candidate
+        local_manager_revision=$revision
+        found=true
+    done < "$table"
+    [[ "$found" == true ]]
+}
+
+local_manager_selected=false
+if resolve_local_manager; then
+    local_manager_selected=true
+else
+    resolve_status=$?
+    if [[ "$resolve_status" == 3 && "$entrypoint" == ".infra/bin/prepare-local-path-dependencies.sh" ]]; then
+        : # The dependency preparer will stage the exact manager and tool sources.
+    else
+        [[ "$resolve_status" == 1 ]] || exit "$resolve_status"
+    fi
+fi
+
+if [[ "$local_manager_selected" == false && -n "${RS_INFRA_SHARED_ROOT:-}" && -x "${RS_INFRA_TOOLS_BIN:-}" ]]; then
     shared_root=$RS_INFRA_SHARED_ROOT
     manager_bin=$RS_INFRA_TOOLS_BIN
 else
@@ -39,49 +136,100 @@ else
             delay=$((delay * 2)); attempt=$((attempt + 1))
         done
     }
-    manager_revision=$(infra_retry "resolve rs-infra-tools main revision" git ls-remote "$manager_repo" refs/heads/main | awk 'NR == 1 { print $1 }')
-    [[ "$manager_revision" =~ ^[0-9a-f]{40}$ ]] || {
-        echo "error: unable to resolve rs-infra-tools main revision" >&2; exit 1;
-    }
-    shared_root="$cache_root/sources/rs-infra-tools/$manager_revision"
+    if [[ "$local_manager_selected" == true ]]; then
+        manager_revision=$local_manager_revision
+        shared_root=$local_manager_root
+    else
+        manager_revision=$(infra_retry "resolve rs-infra-tools main revision" git ls-remote "$manager_repo" refs/heads/main | awk 'NR == 1 { print $1 }')
+        [[ "$manager_revision" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "error: unable to resolve rs-infra-tools main revision" >&2; exit 1;
+        }
+        shared_root="$cache_root/sources/rs-infra-tools/$manager_revision"
+    fi
     manager_bin="$cache_root/tools/rs-infra-tools/$manager_revision/$(rustc -vV | awk '/^host:/ { print $2 }')/$(rustc --version | tr ' /' '__')/bin/rs-infra-tools"
     lock="$cache_root/locks/manager-$manager_revision.lock"
-    while ! mkdir "$lock" 2>/dev/null; do
-        owner=$(cat "$lock/pid" 2>/dev/null || true)
-        if [[ "$owner" =~ ^[0-9]+$ ]] && ! kill -0 "$owner" 2>/dev/null; then
-            rm -rf -- "$lock"
-            continue
+    lock_timeout_seconds=${RS_INFRA_BOOTSTRAP_LOCK_TIMEOUT_SECONDS-600}
+    [[ "$lock_timeout_seconds" =~ ^[0-9]+$ ]] || {
+        echo "error: invalid bootstrap lock timeout '$lock_timeout_seconds' (expected 1-86400 seconds); lock: $lock" >&2
+        exit 2
+    }
+    while [[ ${#lock_timeout_seconds} -gt 1 && ${lock_timeout_seconds:0:1} == 0 ]]; do
+        lock_timeout_seconds=${lock_timeout_seconds:1}
+    done
+    (( ${#lock_timeout_seconds} <= 5 )) || {
+        echo "error: invalid bootstrap lock timeout '$lock_timeout_seconds' (expected 1-86400 seconds); lock: $lock" >&2
+        exit 2
+    }
+    lock_timeout_seconds=$((10#$lock_timeout_seconds))
+    (( lock_timeout_seconds >= 1 && lock_timeout_seconds <= 86400 )) || {
+        echo "error: invalid bootstrap lock timeout '$lock_timeout_seconds' (expected 1-86400 seconds); lock: $lock" >&2
+        exit 2
+    }
+    handle_lock_signal() {
+        local signal_name=$1 exit_status=$2
+        trap - EXIT
+        trap '' TERM INT HUP
+        echo "error: bootstrap received $signal_name; preserving manager lock at $lock. Confirm this bootstrap and its cache-writing child processes have stopped before removing the lock directory and retrying." >&2
+        exit "$exit_status"
+    }
+    lock_started_at=$SECONDS
+    while true; do
+        if lock_error=$(mkdir "$lock" 2>&1); then
+            cleanup_lock() { rm -rf -- "$lock"; }
+            trap cleanup_lock EXIT
+            trap 'handle_lock_signal TERM 143' TERM
+            trap 'handle_lock_signal INT 130' INT
+            trap 'handle_lock_signal HUP 129' HUP
+            if ! printf '%s\n' "$$" > "$lock/pid"; then
+                echo "error: unable to write bootstrap lock owner; lock: $lock" >&2
+                exit 1
+            fi
+            break
+        fi
+        if [[ -e "$lock" || -L "$lock" ]] && [[ ! -d "$lock" ]]; then
+            echo "error: bootstrap lock path exists and is not a directory; lock: $lock" >&2
+            exit 1
+        fi
+        if (( SECONDS - lock_started_at >= lock_timeout_seconds )); then
+            if [[ -f "$lock/pid" && ! -L "$lock/pid" ]]; then
+                lock_owner=$(cat "$lock/pid" 2>/dev/null || true)
+                lock_owner=${lock_owner:-<empty>}
+            else
+                lock_owner='<unavailable: pid is not a regular file>'
+            fi
+            echo "error: timed out waiting for bootstrap lock; lock: $lock; owner: $lock_owner. Before removing this lock and retrying, confirm that the original bootstrap and its cache-writing child processes have stopped." >&2
+            [[ -z "$lock_error" ]] || echo "last mkdir error: $lock_error" >&2
+            exit 1
         fi
         sleep 1
     done
-    printf '%s\n' "$$" > "$lock/pid"
-    cleanup_lock() { rm -rf -- "$lock"; }
-    trap cleanup_lock EXIT
 
-    if [[ ! -d "$shared_root/.git" ]]; then
-        mkdir -p "$(dirname "$shared_root")"
-        git init "$shared_root" >/dev/null
-        git -C "$shared_root" remote add origin "$manager_repo"
+    if [[ "$local_manager_selected" == false ]]; then
+        if [[ ! -d "$shared_root/.git" ]]; then
+            mkdir -p "$(dirname "$shared_root")"
+            git init "$shared_root" >/dev/null
+            git -C "$shared_root" remote add origin "$manager_repo"
+        fi
+        if ! git -C "$shared_root" cat-file -e "$manager_revision^{commit}" 2>/dev/null; then
+            infra_retry "fetch rs-infra-tools revision" git -C "$shared_root" fetch --force --depth 1 origin "$manager_revision"
+        fi
+        git -C "$shared_root" checkout --force --detach "$manager_revision" >/dev/null
+        [[ "$(git -C "$shared_root" rev-parse HEAD)" == "$manager_revision" ]] || {
+            echo "error: cached rs-infra-tools checkout does not match $manager_revision" >&2; exit 1;
+        }
     fi
-    if ! git -C "$shared_root" cat-file -e "$manager_revision^{commit}" 2>/dev/null; then
-        infra_retry "fetch rs-infra-tools revision" git -C "$shared_root" fetch --force --depth 1 origin "$manager_revision"
-    fi
-    git -C "$shared_root" checkout --force --detach "$manager_revision" >/dev/null
-    [[ "$(git -C "$shared_root" rev-parse HEAD)" == "$manager_revision" ]] || {
-        echo "error: cached rs-infra-tools checkout does not match $manager_revision" >&2; exit 1;
-    }
     if [[ ! -x "$manager_bin" ]]; then
         mkdir -p "$(dirname "$manager_bin")"
-        export CARGO_TARGET_DIR="$cache_root/build/manager/$manager_revision/$(rustc -vV | awk '/^host:/ { print $2 }')/$(rustc --version | tr ' /' '__')"
-        infra_retry "fetch rs-infra-tools dependencies" cargo fetch --locked --manifest-path "$shared_root/Cargo.toml"
-        cargo build --release --locked --offline --manifest-path "$shared_root/Cargo.toml" \
+        manager_target_dir=${CARGO_TARGET_DIR:-"$cache_root/build/manager/$manager_revision/$(rustc -vV | awk '/^host:/ { print $2 }')/$(rustc --version | tr ' /' '__')"}
+        infra_retry "fetch rs-infra-tools dependencies" env CARGO_TARGET_DIR="$manager_target_dir" cargo fetch --locked --manifest-path "$shared_root/Cargo.toml"
+        env CARGO_TARGET_DIR="$manager_target_dir" cargo build --release --locked --offline --manifest-path "$shared_root/Cargo.toml" \
             --package qubit-infra-tools --bin rs-infra-tools
         mkdir -p "$(dirname "$manager_bin")"
-        cp "$CARGO_TARGET_DIR/release/rs-infra-tools" "$manager_bin.tmp"
+        cp "$manager_target_dir/release/rs-infra-tools" "$manager_bin.tmp"
         mv "$manager_bin.tmp" "$manager_bin"
     fi
     cleanup_lock
-    trap - EXIT
+    trap - EXIT TERM INT HUP
 fi
 
 export RS_INFRA_PROJECT_ROOT="$project_root"
