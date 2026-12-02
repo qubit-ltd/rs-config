@@ -120,11 +120,11 @@ fn test_env_file_empty_value_comment_keeps_following_assignments() {
 fn test_env_file_multiline_assignment_keeps_trailing_hash_value() {
     for quote in ['\'', '"'] {
         for newline in ["\n", "\r\n"] {
-            for prefix_comment in ["", "# removable comment"] {
-                let prefix_comment = if prefix_comment.is_empty() {
+            for prefix in ["", "# removable comment", "Z=ignored # note"] {
+                let prefix_comment = if prefix.is_empty() {
                     String::new()
                 } else {
-                    format!("{prefix_comment}{newline}")
+                    format!("{prefix}{newline}")
                 };
                 let input =
                     format!("{prefix_comment}A={quote}first{newline}last{quote}=#literal{newline}B=keep{newline}");
@@ -144,10 +144,13 @@ fn test_env_file_multiline_assignment_keeps_trailing_hash_value() {
                     .expect("composite dotenv source should load");
 
                 for config in [&loaded, &from_source, &from_file, &merged] {
+                    if prefix == "Z=ignored # note" {
+                        assert_eq!(config.get::<String>("Z").unwrap(), "ignored");
+                    }
                     assert_eq!(
                         config.get::<String>("A").unwrap(),
                         format!("first{newline}last=#literal"),
-                        "quote={quote:?}, newline={newline:?}, prefix={prefix_comment:?}"
+                        "quote={quote:?}, newline={newline:?}, prefix={prefix:?}"
                     );
                     assert_eq!(config.get::<String>("B").unwrap(), "keep");
                 }
@@ -159,11 +162,11 @@ fn test_env_file_multiline_assignment_keeps_trailing_hash_value() {
 #[test]
 fn test_env_file_final_inline_comment_completes_assignment() {
     for newline in ["", "\n", "\r\n"] {
-        for prefix_comment in ["", "# removable comment"] {
-            let prefix_comment = if prefix_comment.is_empty() {
+        for prefix in ["", "# removable comment", "Z=ignored # note"] {
+            let prefix_comment = if prefix.is_empty() {
                 String::new()
             } else {
-                format!("{prefix_comment}{}", if newline.is_empty() { "\n" } else { newline })
+                format!("{prefix}{}", if newline.is_empty() { "\n" } else { newline })
             };
             for rhs in ["", "x"] {
                 for separator in ["", " ", "\t"] {
@@ -188,10 +191,13 @@ fn test_env_file_final_inline_comment_completes_assignment() {
                         .expect("composite dotenv source should load");
 
                     for config in [&loaded, &from_source, &from_file, &merged] {
+                        if prefix == "Z=ignored # note" {
+                            assert_eq!(config.get::<String>("Z").unwrap(), "ignored");
+                        }
                         assert_eq!(
                             config.get::<String>("A").unwrap(),
                             expected,
-                            "newline={newline:?}, prefix={prefix_comment:?}, rhs={rhs:?}, separator={separator:?}"
+                            "newline={newline:?}, prefix={prefix:?}, rhs={rhs:?}, separator={separator:?}"
                         );
                     }
                 }
