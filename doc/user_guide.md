@@ -495,6 +495,7 @@ let sources = CompositeConfigSource::builder()
     .build();
 ```
 
+<a id="source-data-budget-attribution"></a>
 For an ordinary data-budget rejection, `source_id()` identifies the source
 doing the work and `source_budget_id()` identifies the local source or
 composite scope whose limit rejected the charge. For example, a `leaf-b`
@@ -502,15 +503,18 @@ assignment rejected by the `outer` composite reports `leaf-b` as the source
 and `outer` as the budget scope. Labels do not change source order,
 final-property checks, or budget accounting.
 
+<a id="source-count-attribution"></a>
 For a source-count rejection, `source_id()` identifies the source that
 reported the admission charge. Built-in composites report their own
 descendant admissions, and a custom source can report admissions through
 `SourceLoadContext::consume_sources`; `source_budget_id()` identifies the
-scope whose source-count budget rejected the charge. The fixed 256-edge
-composite-depth guard is a separate case: `source_id()` identifies the child
-that was not entered, and `source_budget_id()` carries the root label to help
-locate the execution tree. This root label is diagnostic context, not an
-adjustable budget threshold. Flatten a deeper composition while preserving
+scope whose source-count budget rejected the charge.
+
+<a id="composite-depth-attribution"></a>
+The fixed 256-edge composite-depth guard is a separate case:
+`source_id()` identifies the child that was not entered, and
+`source_budget_id()` carries the root label to help locate the execution tree.
+This root label is diagnostic context, not an adjustable budget threshold. Flatten a deeper composition while preserving
 source order and merge rules.
 
 The properties parser follows the Java properties escape dialect. It decodes
@@ -1330,9 +1334,15 @@ assignment errors use the `SourceInvalidKey` variant while retaining the
 variant carries source context. Code matching error variants should handle
 `SourceInvalidKey`; matching `kind()`, `path()`, and `source_id()` is more
 resilient to source-specific diagnostic variants.
-For source budget failures, `source_budget_id()` identifies the local or
-aggregate scope that rejected the charge, and `budget_error()` exposes the
-structured rs-budget failure.
+For an actual local or aggregate budget-deduction failure,
+`source_budget_id()` identifies the scope whose budget rejected the charge,
+and `budget_error()` exposes the structured rs-budget failure. The fixed
+256-edge composite-depth guard is separate from configurable budgets:
+`source_id()` identifies the child source that was not entered, while
+`source_budget_id()` identifies the root label used to locate the execution
+tree. For details, see the [ordinary data-charge attribution](#source-data-budget-attribution),
+[source-count attribution](#source-count-attribution), and
+[fixed depth-guard attribution](#composite-depth-attribution) explanations.
 
 `candidate_paths()` is useful for `get_any` failures because a multi-key error can contain several ordered paths. `source_index()` identifies an element position when a collection conversion reports one.
 

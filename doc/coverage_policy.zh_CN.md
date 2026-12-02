@@ -7,6 +7,13 @@
 
 ## 强制规则
 
+使用本地覆盖率基础设施前，请先在仓库根目录执行
+[`./.infra/bin/prepare-local-path-dependencies.sh`](../README.zh_CN.md#测试)，准备固定版本的同级
+源码仓库。如果缺少 `rs-infra-tools` checkout，bootstrap 会报告
+`error: local rs-infra-tools source is missing at <path>` 并退出。已有 checkout 必须具有
+预期的 GitHub `origin`、与 `.infra/ci/local-path-dependencies.tsv` 完全一致的 SHA，且工作区干净。
+如果现有开发 checkout 不匹配，请使用该固定 SHA 的隔离 worktree，以保留原有改动。
+
 使用以下命令运行完整的本地覆盖率流程：
 
 ```text
