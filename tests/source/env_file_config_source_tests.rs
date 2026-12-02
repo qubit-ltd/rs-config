@@ -126,7 +126,8 @@ fn test_env_file_multiline_assignment_keeps_trailing_hash_value() {
                 } else {
                     format!("{prefix_comment}{newline}")
                 };
-                let input = format!("{prefix_comment}A={quote}first{newline}last{quote}=#literal{newline}B=keep{newline}");
+                let input =
+                    format!("{prefix_comment}A={quote}first{newline}last{quote}=#literal{newline}B=keep{newline}");
                 let source = EnvFileConfigSource::from_content(input.clone());
                 let loaded = source
                     .load()

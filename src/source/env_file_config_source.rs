@@ -133,12 +133,14 @@ fn strip_dotenv_inline_comments(content: &str) -> Cow<'_, str> {
 
 /// Advances the shared dotenv comment state and reports whether this character
 /// belongs to a comment body that should be removed.
-fn advance_dotenv_comment_scan(
-    content: &str,
-    index: usize,
-    character: char,
-    scan: &mut DotenvCommentState,
-) -> bool {
+///
+/// # Parameters
+///
+/// * `content` - Complete input used to recognize full-line comments.
+/// * `index` - Byte offset of `character` in `content`.
+/// * `character` - Current Unicode scalar value in the input.
+/// * `scan` - Mutable state shared across the input scan.
+fn advance_dotenv_comment_scan(content: &str, index: usize, character: char, scan: &mut DotenvCommentState) -> bool {
     if index == scan.physical_line_start
         && scan.line == DotenvLineState::Complete
         && is_dotenv_full_comment_line(content, index)
