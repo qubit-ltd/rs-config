@@ -93,7 +93,7 @@ pub enum ConfigWireDecodeError {
         column: usize,
     },
     /// The admitted JSON document does not match the persisted wire shape.
-    #[error("invalid configuration wire representation at '{path}': {reason:?}")]
+    #[error("invalid configuration wire representation at '{path}': {reason:?}", path = crate::config_error::escape_diagnostic(path))]
     Representation {
         /// JSON Pointer to the invalid wire location.
         path: String,
@@ -108,7 +108,7 @@ pub enum ConfigWireDecodeError {
         String,
     ),
     /// The decoded wire fields violate a configuration invariant.
-    #[error("invalid configuration wire value: {0}")]
+    #[error("invalid configuration wire value: {}", crate::config_error::escape_diagnostic(.0))]
     InvalidConfig(
         /// Description of the violated configuration invariant.
         String,

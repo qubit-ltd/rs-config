@@ -31,7 +31,7 @@ use crate::SourceLocation;
 /// # Parameters
 ///
 /// * `text` - Diagnostic text to escape when it contains control characters.
-fn escape_diagnostic(text: &str) -> Cow<'_, str> {
+pub(crate) fn escape_diagnostic(text: &str) -> Cow<'_, str> {
     if !text.chars().any(char::is_control) {
         return Cow::Borrowed(text);
     }

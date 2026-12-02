@@ -185,7 +185,11 @@ impl<'de> Deserialize<'de> for Config {
     where
         D: Deserializer<'de>,
     {
-        ConfigWire::deserialize(deserializer).and_then(|wire| Self::try_from(wire).map_err(D::Error::custom))
+        ConfigWire::deserialize(deserializer).and_then(|wire| {
+            Self::try_from(wire).map_err(|error| {
+                D::Error::custom(crate::config_error::escape_diagnostic(&error))
+            })
+        })
     }
 }
 
