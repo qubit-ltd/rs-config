@@ -181,10 +181,13 @@ class TemporaryConsumerTests(unittest.TestCase):
             docs = {"doc/user_guide.md": VALID_DOC, "doc/user_guide.zh_CN.md": VALID_DOC}
             projects = []
 
-            def success(command, *, cwd, **kwargs):
-                self.assertEqual(command, ["cargo", "run"])
-                self.assertFalse((cwd / "Cargo.lock").exists())
-                manifest = tomllib.loads((cwd / "Cargo.toml").read_text(encoding="utf-8"))
+            def success(command, *, cwd, env, **kwargs):
+                self.assertEqual(cwd, root)
+                self.assertEqual(command[:3], ["cargo", "run", "--manifest-path"])
+                manifest_path = Path(command[3])
+                self.assertTrue(manifest_path.is_absolute())
+                self.assertFalse((manifest_path.parent / "Cargo.lock").exists())
+                manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
                 self.assertEqual(manifest["workspace"], {})
                 self.assertNotIn("dev-dependencies", manifest)
                 dependencies = manifest["dependencies"]
@@ -205,9 +208,9 @@ class TemporaryConsumerTests(unittest.TestCase):
                 else:
                     self.assertEqual(set(dependencies), {"qubit-config", "serde", "time"})
                     self.assertIn(dependencies["qubit-config"]["features"], (["time"], ["full"]))
-                    self.assertEqual((cwd / "src/main.rs").read_text(), VALID_MIGRATION_RUST)
-                (cwd / "Cargo.lock").write_text("generated lockfile", encoding="utf-8")
-                projects.append(cwd)
+                    self.assertEqual((manifest_path.parent / "src/main.rs").read_text(), VALID_MIGRATION_RUST)
+                (manifest_path.parent / "Cargo.lock").write_text("generated lockfile", encoding="utf-8")
+                projects.append(manifest_path.parent)
                 return type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
             with patch.object(CHECKER, "ROOT", root), patch.object(
@@ -233,6 +236,7 @@ class TemporaryConsumerTests(unittest.TestCase):
             inherited_target = str(root / "shared-target")
 
             def success(*_args, cwd, env, **_kwargs):
+                self.assertEqual(cwd, root)
                 self.assertEqual(env["CARGO_TARGET_DIR"], inherited_target)
                 return type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
@@ -251,12 +255,33 @@ class TemporaryConsumerTests(unittest.TestCase):
             root = self._root_with_fixture(directory)
             fallback_target = str(root / "target" / "doc-consumer")
 
-            def success(*_args, env, **_kwargs):
+            def success(*_args, cwd, env, **_kwargs):
+                self.assertEqual(cwd, root)
                 self.assertEqual(env["CARGO_TARGET_DIR"], fallback_target)
                 return type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
             with patch.object(CHECKER, "ROOT", root), patch.dict(
                 CHECKER.os.environ, {}, clear=True
+            ), patch.object(CHECKER.subprocess, "run", side_effect=success):
+                self.assertEqual(
+                    CHECKER.compile_document_consumers(
+                        {"doc/user_guide.md": VALID_DOC, "doc/user_guide.zh_CN.md": VALID_DOC}
+                    ),
+                    [],
+                )
+
+    def test_doc_consumer_preserves_explicit_rustup_toolchain(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = self._root_with_fixture(directory)
+            selected = "1.88.0"
+
+            def success(*_args, cwd, env, **_kwargs):
+                self.assertEqual(cwd, root)
+                self.assertEqual(env["RUSTUP_TOOLCHAIN"], selected)
+                return type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+            with patch.object(CHECKER, "ROOT", root), patch.dict(
+                CHECKER.os.environ, {"RUSTUP_TOOLCHAIN": selected}
             ), patch.object(CHECKER.subprocess, "run", side_effect=success):
                 self.assertEqual(
                     CHECKER.compile_document_consumers(
