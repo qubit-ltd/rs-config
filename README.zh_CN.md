@@ -255,6 +255,7 @@ Wire V1 保持不变。
 
 - [English user guide](doc/user_guide.md)
 - [从 qubit-config 0.15 升级到 0.16](doc/user_guide.zh_CN.md#从-qubit-config-015-升级到-016)
+- [Migrating from qubit-config 0.15 to 0.16](doc/user_guide.md#migrating-from-qubit-config-015-to-016)
 - [从 qubit-config 0.14 迁移](doc/user_guide.zh_CN.md#从-qubit-config-014-迁移)
 - [Custom target types](doc/user_guide.md#custom-target-types)
 - [中文用户手册](doc/user_guide.zh_CN.md)

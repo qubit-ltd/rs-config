@@ -480,3 +480,36 @@ fn test_from_config_time_targets_strict_text_offset_and_errors() {
     assert!(config.get::<UtcDateTime>("invalid_instant").is_err());
     assert!(config.get::<Date>("missing_date").is_err());
 }
+
+#[cfg(feature = "time")]
+#[test]
+fn test_from_config_instant_utc_overflow_returns_structured_error() {
+    let mut config = Config::new();
+    config
+        .set("server.lower_instant", "0000-01-01T00:00:00+23:59")
+        .expect("set lower-bound instant text");
+    config
+        .set("server.upper_instant", "9999-12-31T23:59:59-23:59")
+        .expect("set upper-bound instant text");
+    let server = config.section("server").expect("server section");
+
+    for (key, full_path) in [
+        ("lower_instant", "server.lower_instant"),
+        ("upper_instant", "server.upper_instant"),
+    ] {
+        let result = std::panic::catch_unwind(|| server.get::<UtcDateTime>(key));
+        let error = result
+            .expect("UTC overflow must not panic")
+            .expect_err("UTC overflow must fail conversion");
+
+        assert!(matches!(
+            &error,
+            ConfigError::ConversionError { key, source, .. }
+                if key == full_path
+                    && matches!(source.reason(), Some(InvalidValueReason::OutOfRange))
+        ));
+        assert_eq!(error.kind(), qubit_config::ConfigErrorKind::Conversion);
+        assert_eq!(error.path(), Some(full_path));
+        assert_eq!(error.source_index(), None);
+    }
+}

@@ -39,6 +39,9 @@ these thresholds for each non-exempt source file:
 
 Every selected production file must be present in the report with valid
 functions, lines, and regions counters, including files with metric overrides.
+Each percentage must agree with `covered / count * 100` within `1e-10`
+percentage points; a zero denominator requires zero covered items and zero
+percent. The same consistency check applies to historical sidecar evidence.
 Without an override, functions must be at least 95%, lines greater than 90%,
 and regions greater than 85%. A sidecar minimum applies only to its named
 metric and is inclusive (`>=`); every other metric keeps its normal threshold.

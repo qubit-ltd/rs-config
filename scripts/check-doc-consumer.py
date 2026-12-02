@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parent.parent
 DOCUMENTS = ("doc/user_guide.md", "doc/user_guide.zh_CN.md")
 DEPENDENCY_MARKER = "<!-- consumer-dependencies: diagnostics -->"
 EXAMPLE_MARKER = "<!-- example: config_error_diagnostics -->"
+MIGRATION_DEPENDENCY_MARKER = "<!-- consumer-dependencies: time_migration -->"
+MIGRATION_EXAMPLE_MARKER = "<!-- example: config_time_migration -->"
 
 def _marked_block(text: str, marker: str, language: str) -> tuple[str | None, str | None]:
     lines = text.splitlines()
@@ -59,6 +61,18 @@ def expected_dependencies(root: Path = ROOT) -> dict[str, object]:
             "path": "../rs-datatype",
             "default-features": False,
             "features": ["converter"],
+        },
+    }
+
+
+def expected_migration_dependencies() -> dict[str, object]:
+    """Return direct dependencies used by the documented time migration."""
+    return {
+        "qubit-config": {"version": "^0.16", "features": ["time"]},
+        "serde": {"version": "^1.0", "features": ["derive"]},
+        "time": {
+            "version": "^0.3",
+            "features": ["serde", "parsing", "formatting", "macros"],
         },
     }
 
@@ -107,6 +121,33 @@ def validate_documents(documents: dict[str, str]) -> list[str]:
         parsed[path] = dependencies
     if len(parsed) == len(documents) and len(set(map(repr, parsed.values()))) != 1:
         errors.append("bilingual diagnostic dependency declarations differ")
+    migration_dependencies: dict[str, dict] = {}
+    for path, text in documents.items():
+        block, error = _marked_block(text, MIGRATION_DEPENDENCY_MARKER, "toml")
+        if error:
+            errors.append(f"{path}: {error}")
+            continue
+        assert block is not None
+        try:
+            data = tomllib.loads(block)
+        except tomllib.TOMLDecodeError as exc:
+            errors.append(f"{path}: invalid time migration dependency TOML: {exc}")
+            continue
+        dependencies = data.get("dependencies")
+        if set(data) != {"dependencies"}:
+            extra_tables = ", ".join(sorted(set(data) - {"dependencies"}))
+            errors.append(f"{path}: unexpected TOML tables in time migration dependencies: {extra_tables}")
+        expected_migration = expected_migration_dependencies()
+        if dependencies != expected_migration:
+            errors.append(
+                f"{path}: time migration dependencies expected "
+                f"{expected_migration!r}, found {dependencies!r}"
+            )
+        migration_dependencies[path] = dependencies if isinstance(dependencies, dict) else {}
+    if len(migration_dependencies) == len(documents) and len(
+        set(map(repr, migration_dependencies.values()))
+    ) != 1:
+        errors.append("bilingual time migration dependency declarations differ")
     return errors
 
 
@@ -211,16 +252,31 @@ def compile_document_consumers(documents: dict[str, str]) -> list[str]:
     errors: list[str] = []
     # Validate document structure before consulting the checked-in fixture so
     # malformed documentation gets its actionable marker/fence diagnostic.
-    marked_blocks: dict[str, tuple[str, str]] = {}
+    marked_blocks: dict[str, tuple[str, str, str, str]] = {}
     for path in DOCUMENTS:
         text = documents.get(path, "")
-        block, dep_error = _marked_block(text, DEPENDENCY_MARKER, "toml")
-        code, code_error = _marked_block(text, EXAMPLE_MARKER, "rust")
-        if dep_error or code_error:
-            errors.append(f"{path}: {dep_error or code_error}")
+        blocks: list[str | None] = []
+        for marker, language in (
+            (DEPENDENCY_MARKER, "toml"),
+            (EXAMPLE_MARKER, "rust"),
+            (MIGRATION_DEPENDENCY_MARKER, "toml"),
+            (MIGRATION_EXAMPLE_MARKER, "rust"),
+        ):
+            block, error = _marked_block(text, marker, language)
+            if error:
+                errors.append(f"{path}: {error}")
+            blocks.append(block)
+        if any(block is None for block in blocks):
+            continue
         else:
-            assert block is not None and code is not None
-            marked_blocks[path] = (block, code)
+            diagnostic_dependencies, diagnostic_code, migration_dependencies, migration_code = blocks
+            assert diagnostic_dependencies and diagnostic_code and migration_dependencies and migration_code
+            marked_blocks[path] = (
+                diagnostic_dependencies,
+                diagnostic_code,
+                migration_dependencies,
+                migration_code,
+            )
     if errors:
         return errors
 
@@ -229,7 +285,7 @@ def compile_document_consumers(documents: dict[str, str]) -> list[str]:
         return errors
     expected = expected_dependencies()
     for path in DOCUMENTS:
-        block, code = marked_blocks[path]
+        block, code, migration_dependencies_block, migration_code = marked_blocks[path]
         try:
             dependencies = tomllib.loads(block).get("dependencies", {})
         except tomllib.TOMLDecodeError as exc:
@@ -262,6 +318,55 @@ def compile_document_consumers(documents: dict[str, str]) -> list[str]:
             if result.returncode:
                 detail = (result.stdout + result.stderr).strip()
                 errors.append(f"{path}: {' '.join(command)} failed ({result.returncode}): {detail}")
+        try:
+            migration_dependencies = tomllib.loads(migration_dependencies_block).get("dependencies", {})
+        except tomllib.TOMLDecodeError as exc:
+            errors.append(f"{path}: invalid time migration dependency TOML: {exc}")
+            continue
+        migration_source = ROOT / "examples" / "config_time_migration.rs"
+        if not migration_source.is_file():
+            errors.append(f"{path}: consumer source is missing: {migration_source}")
+            continue
+        canonical_code = migration_source.read_text(encoding="utf-8").removeprefix(
+            "// =============================================================================\n"
+            "//    Copyright (c) 2025 - 2026 Haixing Hu.\n"
+            "//\n"
+            "//    SPDX-License-Identifier: Apache-2.0\n"
+            "//\n"
+            "//    Licensed under the Apache License, Version 2.0.\n"
+            "// =============================================================================\n\n"
+        )
+        if migration_code != canonical_code:
+            errors.append(f"{path}: displayed time migration source differs from {migration_source.relative_to(ROOT)}")
+            continue
+        for feature_set in ("time", "full"):
+            dependencies = dict(migration_dependencies)
+            dependencies["qubit-config"] = dict(dependencies["qubit-config"])
+            dependencies["qubit-config"]["features"] = [feature_set]
+            dependencies["qubit-config"]["path"] = "../rs-config"
+            with tempfile.TemporaryDirectory(prefix="qubit-config-time-doc-consumer-") as temporary:
+                project = Path(temporary)
+                (project / "src").mkdir()
+                (project / "Cargo.toml").write_text(_manifest(dependencies, ROOT), encoding="utf-8")
+                (project / "src/main.rs").write_text(migration_code, encoding="utf-8")
+                environment = os.environ.copy()
+                environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "target" / "doc-consumer"))
+                command = ["cargo", "run"]
+                print(f"{path}: source={migration_source}, qubit-config feature={feature_set}")
+                print(f"{path}: command={' '.join(command)}")
+                result = subprocess.run(
+                    command,
+                    cwd=project,
+                    env=environment,
+                    text=True,
+                    capture_output=True,
+                )
+                if result.returncode:
+                    detail = (result.stdout + result.stderr).strip()
+                    errors.append(
+                        f"{path}: {' '.join(command)} with {feature_set} failed "
+                        f"({result.returncode}): {detail}"
+                    )
     return errors
 
 
