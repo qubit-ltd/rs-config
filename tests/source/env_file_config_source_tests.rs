@@ -16,6 +16,7 @@ use qubit_config::Config;
 use qubit_config::ConfigError;
 use qubit_config::ConfigErrorKind;
 use qubit_config::ConfigResult;
+use qubit_config::source::CompositeConfigSource;
 use qubit_config::source::ConfigSource;
 use qubit_config::source::EnvFileConfigSource;
 use qubit_config::source::EnvFileConfigSourceBuilder;
@@ -50,6 +51,71 @@ fn test_env_file_inline_comment_preserves_following_assignment() {
 
     assert_eq!(config.get::<String>("A").unwrap(), "ok");
     assert_eq!(config.get::<String>("B").unwrap(), "${HOME}");
+}
+
+#[test]
+fn test_env_file_empty_value_comment_keeps_following_assignments() {
+    for newline in ["\n", "\r\n"] {
+        let input = format!("A=#' {newline}B=ok # closing '{newline}C=keep");
+        let source = EnvFileConfigSource::from_content(input.clone());
+        let loaded = source.load().expect("empty-value comment should load");
+        let from_source = Config::from_source(&source).expect("source config should load");
+
+        for config in [&loaded, &from_source] {
+            assert_eq!(config.get::<String>("A").unwrap(), "");
+            assert_eq!(config.get::<String>("B").unwrap(), "ok");
+            assert_eq!(config.get::<String>("C").unwrap(), "keep");
+        }
+
+        let directory = tempfile::tempdir().expect("temporary directory should be created");
+        let path = directory.path().join("empty-comment.env");
+        std::fs::write(&path, &input).expect("dotenv file should be written");
+        let from_file = Config::from_env_file(&path).expect("dotenv file config should load");
+        assert_eq!(from_file.get::<String>("A").unwrap(), "");
+        assert_eq!(from_file.get::<String>("B").unwrap(), "ok");
+        assert_eq!(from_file.get::<String>("C").unwrap(), "keep");
+
+        let mut target = Config::new();
+        target.set("existing", "kept").unwrap();
+        let composite = CompositeConfigSource::builder().add_source(source).build();
+        target
+            .merge_properties_from_source(&composite)
+            .expect("composite source merge should load");
+        assert_eq!(target.get::<String>("A").unwrap(), "");
+        assert_eq!(target.get::<String>("B").unwrap(), "ok");
+        assert_eq!(target.get::<String>("C").unwrap(), "keep");
+    }
+
+    let invalid = EnvFileConfigSource::from_content("A=#'\ninvalid..key=value\n");
+    let composite = CompositeConfigSource::builder().add_source(invalid).build();
+    let mut target = Config::new();
+    target.set("existing", "kept").unwrap();
+    let _error = composite
+        .load()
+        .expect_err("invalid composite child should fail");
+    let _error = target
+        .merge_properties_from_source(&composite)
+        .expect_err("failed composite merge should preserve its target");
+    assert_eq!(target.len(), 1);
+    assert_eq!(target.get::<String>("existing").unwrap(), "kept");
+    assert!(!target.contains("A").unwrap());
+
+    for quote in ['\'', '"'] {
+        for newline in ["\n", "\r\n"] {
+            for trailing_newline in [false, true] {
+                let mut input = format!("A=#{quote}{newline}B=ok # closing '{newline}C=keep");
+                if trailing_newline {
+                    input.push_str(newline);
+                }
+                let config = EnvFileConfigSource::from_content(input)
+                    .load()
+                    .expect("unmatched quote in empty-value comment must not open a value");
+                assert_eq!(config.get::<String>("A").unwrap(), "");
+                assert_eq!(config.get::<String>("B").unwrap(), "ok");
+                assert_eq!(config.get::<String>("C").unwrap(), "keep");
+            }
+        }
+    }
 }
 
 #[test]

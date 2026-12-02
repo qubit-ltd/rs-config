@@ -116,6 +116,8 @@ fn map_dotenv_error(label: &str, error: dotenvy::Error) -> ConfigError {
 fn strip_dotenv_inline_comments(content: &str) -> Cow<'_, str> {
     let mut state = DotenvLineState::Complete;
     let mut in_comment = false;
+    let mut assignment_seen = false;
+    let mut empty_rhs = false;
     let mut physical_line_start = 0;
     let mut characters = content.char_indices();
 
@@ -127,8 +129,9 @@ fn strip_dotenv_inline_comments(content: &str) -> Cow<'_, str> {
             state = DotenvLineState::Comment;
         }
 
-        if !in_comment && state == DotenvLineState::WhiteSpace && character == '#' {
+        if !in_comment && character == '#' && (state == DotenvLineState::WhiteSpace || empty_rhs) {
             in_comment = true;
+            state = DotenvLineState::Comment;
         }
 
         if in_comment && !matches!(character, '\r' | '\n') {
@@ -140,14 +143,27 @@ fn strip_dotenv_inline_comments(content: &str) -> Cow<'_, str> {
                 characters,
                 &mut state,
                 &mut in_comment,
+                &mut assignment_seen,
+                &mut empty_rhs,
                 &mut physical_line_start,
                 &mut normalized,
             );
             return Cow::Owned(normalized);
         }
+        if !assignment_seen
+            && character == '='
+            && matches!(state, DotenvLineState::Complete | DotenvLineState::WhiteSpace)
+        {
+            assignment_seen = true;
+            empty_rhs = true;
+        } else if empty_rhs && (character == '\r' || !character.is_whitespace()) {
+            empty_rhs = false;
+        }
         state.advance(character);
         if character == '\n' {
             in_comment = false;
+            assignment_seen = false;
+            empty_rhs = false;
             physical_line_start = index + character.len_utf8();
         }
     }
@@ -173,6 +189,8 @@ fn append_dotenv_inline_comments_remainder(
     characters: std::str::CharIndices<'_>,
     state: &mut DotenvLineState,
     in_comment: &mut bool,
+    assignment_seen: &mut bool,
+    empty_rhs: &mut bool,
     physical_line_start: &mut usize,
     output: &mut String,
 ) {
@@ -184,16 +202,28 @@ fn append_dotenv_inline_comments_remainder(
             *state = DotenvLineState::Comment;
         }
 
-        if !*in_comment && *state == DotenvLineState::WhiteSpace && character == '#' {
+        if !*in_comment && character == '#' && (*state == DotenvLineState::WhiteSpace || *empty_rhs) {
             *in_comment = true;
+            *state = DotenvLineState::Comment;
         }
 
         if !*in_comment || matches!(character, '\r' | '\n') {
             output.push(character);
         }
+        if !*assignment_seen
+            && character == '='
+            && matches!(*state, DotenvLineState::Complete | DotenvLineState::WhiteSpace)
+        {
+            *assignment_seen = true;
+            *empty_rhs = true;
+        } else if *empty_rhs && (character == '\r' || !character.is_whitespace()) {
+            *empty_rhs = false;
+        }
         state.advance(character);
         if character == '\n' {
             *in_comment = false;
+            *assignment_seen = false;
+            *empty_rhs = false;
             *physical_line_start = index + character.len_utf8();
         }
     }
@@ -271,6 +301,7 @@ fn escape_dotenv_substitutions_in_line(content: &str, start: usize, end: usize, 
     let mut escaped = false;
     let mut comment = false;
     let mut in_value = false;
+    let mut empty_rhs = false;
     let mut line_has_non_whitespace = false;
     let mut previous_was_whitespace = false;
 
@@ -294,6 +325,7 @@ fn escape_dotenv_substitutions_in_line(content: &str, start: usize, end: usize, 
         if !in_value {
             if character == '=' {
                 in_value = true;
+                empty_rhs = true;
             } else if character == '#' && !line_has_non_whitespace {
                 comment = true;
             }
@@ -302,6 +334,14 @@ fn escape_dotenv_substitutions_in_line(content: &str, start: usize, end: usize, 
             }
             previous_was_whitespace = is_dotenv_comment_separator(character);
             continue;
+        }
+
+        if empty_rhs && character == '#' {
+            comment = true;
+            continue;
+        }
+        if empty_rhs && (character == '\r' || !character.is_whitespace()) {
+            empty_rhs = false;
         }
 
         if escaped {
