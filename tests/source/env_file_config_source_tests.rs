@@ -56,7 +56,7 @@ fn test_env_file_inline_comment_preserves_following_assignment() {
 #[test]
 fn test_env_file_empty_value_comment_keeps_following_assignments() {
     for newline in ["\n", "\r\n"] {
-        let input = format!("A=#' {newline}B=ok # closing '{newline}C=keep");
+        let input = format!("A=#'{newline}B=ok # closing '{newline}C=keep");
         let source = EnvFileConfigSource::from_content(input.clone());
         let loaded = source.load().expect("empty-value comment should load");
         let from_source = Config::from_source(&source).expect("source config should load");
