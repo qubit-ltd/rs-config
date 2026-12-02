@@ -268,6 +268,19 @@ Wire V1 保持不变。
 
 ## 测试
 
+使用本地基础设施命令前，请先在仓库根目录准备固定版本的路径依赖：
+
+```bash
+./.infra/bin/prepare-local-path-dependencies.sh
+```
+
+该命令会补齐 `.infra/ci/local-path-dependencies.tsv` 中列出的同级源码仓库。
+如果缺少 `rs-infra-tools` checkout，基础设施命令会报告
+`error: local rs-infra-tools source is missing at <path>` 并在运行工具前退出。
+已有 checkout 只有在 `origin` 指向预期的 GitHub 仓库、`HEAD` 与 TSV 中固定 SHA
+一致且工作区干净时才会被接受。如果现有开发 checkout 不满足这些检查，请使用固定
+SHA 创建隔离 worktree，并保留原 checkout 不变。
+
 ```bash
 # 使用默认 feature 集运行测试
 cargo test
@@ -293,6 +306,8 @@ Copyright (c) 2025 - 2026. Haixing Hu. All rights reserved.
 
 欢迎贡献。请遵循 Rust API 指南，及时更新公共 API 文档与测试，并在提交
 Pull Request 前运行 `./.infra/bin/align-ci.sh`格式化代码，运行`./.infra/bin/ci-check.sh`对齐CI要求。
+运行这两个本地基础设施命令前，请先在仓库根目录执行
+`./.infra/bin/prepare-local-path-dependencies.sh`，详见上文。
 
 ## 作者
 
