@@ -427,11 +427,14 @@ let sources = CompositeConfigSource::builder()
     .build();
 ```
 
-嵌套预算拒绝扣费时，`source_id()` 指向正在处理数据的叶子来源，`source_budget_id()` 指向
-拒绝该扣费的局部来源或组合来源。例如 `leaf-b` 的赋值被 `outer` 组合来源拒绝时，来源标识是
-`leaf-b`，预算作用域是 `outer`。标签不会改变来源顺序、final 校验或预算记账。
-特别是来源数拒绝时，`source_id()` 指向尝试准入子来源的组合来源，
-`source_budget_id()` 指向拒绝该次来源数扣费的作用域。
+普通数据预算拒绝扣费时，`source_id()` 指向正在处理数据的来源，
+`source_budget_id()` 指向拒绝该扣费的局部来源或组合来源。例如 `leaf-b` 的赋值被 `outer`
+组合来源拒绝时，来源标识是 `leaf-b`，预算作用域是 `outer`。标签不会改变来源顺序、final 校验或预算记账。
+
+来源数拒绝时，`source_id()` 指向请求准入子来源的组合来源，`source_budget_id()` 指向
+拒绝此次准入的来源数预算作用域。固定的 256 条组合调度边深度保护则属于特殊情况：
+`source_id()` 指向尚未进入的子来源，`source_budget_id()` 使用根标签帮助定位执行树。
+该根标签只是诊断定位信息，不是可调整的扣减阈值。应扁平化更深的组合，同时保留来源顺序和合并规则。
 
 properties 解析器遵循 Java properties 的转义规则。它会解码
 `\t`、`\n`、`\r`、`\f`、被转义的分隔符和空格、合法的 `\uXXXX`
@@ -1046,7 +1049,7 @@ TOML 和 YAML 配置源会把映射展开成点分配置项，接受标量、空
 | Parser token 数 | 1,048,576 |
 | Parser nesting depth | 128 |
 | 此作用域内累计准入的后代来源数（不含作用域根） | 256 |
-| 嵌套深度 | 64 |
+| 语义嵌套深度（`max_nesting_depth`） | 64 |
 
 所有内置配置源的文件入口和内存入口使用同一套 session API。
 `CompositeConfigSource::builder().limits(...).build()` 会在每个子配置源的局部策略之外增加共享聚合
@@ -1075,6 +1078,7 @@ use qubit_config::source::SourceLimits;
 let limits = SourceLimits::builder()
     .max_parser_tokens(65_536)
     .max_parser_nesting_depth(96)
+    .max_nesting_depth(64)
     .build();
 assert_eq!(limits.max_parser_tokens(), 65_536);
 ```
@@ -1161,8 +1165,10 @@ fn main() -> Result<(), ConfigError> {
 `Config::set` 仍返回不带来源 ID 的 `InvalidKey`。其他错误是否带来源上下文由其变体决定。
 匹配具体错误变体的代码需要处理 `SourceInvalidKey`；优先使用 `kind()`、`path()` 和
 `source_id()` 可以减少对具体来源诊断变体的依赖。
-配置源预算失败时，`source_budget_id()` 会指出拒绝扣减的局部或聚合预算，
-`budget_error()` 则返回结构化的 rs-budget 错误。
+配置源预算失败时，普通数据扣费由 `source_id()` 标识正在处理数据的来源，
+`source_budget_id()` 标识拒绝扣费的局部或聚合预算；`budget_error()` 返回结构化的 rs-budget 错误。
+来源数失败时，`source_id()` 标识请求准入子来源的组合来源。固定深度保护报告尚未进入的子来源，
+并以 `source_budget_id()` 返回根标签来定位执行树；该标签不是可调整的预算阈值，应通过扁平化组合处理更深的结构。
 保存的 overlay 也可按累计聚合预算准入；单个解析文本仍受单值限制。启用累计准入时，
 预算超限错误可能优先于后续解析错误。
 
@@ -1218,7 +1224,10 @@ if let Some(location) = error.source_location() {
 
 ### 配置源超出限制
 
-读取 `budget_error()`，并用 `source_budget_id()` 定位拒绝扣费的局部或聚合作用域。拆分配置源只有在每个外层组合配置源仍能容纳总输入时，才可能缓解子配置源的局部累计限制；它不会重置祖先预算，也不能解决嵌套深度等所有资源维度。聚合限额超限时，应减少总输入，或在评估输入边界后调整该组合配置源的对应限额。拆分还会增加子配置源数量。例如，两个各含 4 个 UTF-8 字节的配置源，在输入字节上限为 6 的组合配置源中仍累计消耗 8 字节，不会因拆层而通过。
+读取 `budget_error()` 查看结构化限额类别。普通数据扣费中，`source_id()` 标识处理数据的来源，
+`source_budget_id()` 标识拒绝扣费的局部或聚合作用域；来源数失败中，`source_id()` 标识请求准入子来源的组合来源。
+固定深度保护报告尚未进入的子来源，并以根标签作为 `source_budget_id()` 来定位执行树；该标签不是可调整的阈值。
+应扁平化更深组合以保留来源顺序、覆盖和 final 校验。拆分配置源只有在每个外层组合配置源仍能容纳总输入时，才可能缓解子配置源的局部累计限制；它不会重置祖先预算，也不能解决所有资源维度。聚合限额超限时，应减少总输入，或在评估输入边界后调整该组合配置源的对应限额。拆分还会增加子配置源数量。例如，两个各含 4 个 UTF-8 字节的配置源，在输入字节上限为 6 的组合配置源中仍累计消耗 8 字节，不会因拆层而通过。
 
 ### 合并后配置没有改变
 

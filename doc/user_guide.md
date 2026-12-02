@@ -495,15 +495,21 @@ let sources = CompositeConfigSource::builder()
     .build();
 ```
 
-When a nested budget rejects a charge, `source_id()` identifies the leaf doing
-the work and `source_budget_id()` identifies the local source or composite
-whose limit rejected it. For example, a `leaf-b` assignment rejected by the
-`outer` composite reports `leaf-b` as the source and `outer` as the budget
-scope. Labels do not change source order, final-property checks, or budget
-accounting.
-For a source-count rejection specifically, `source_id()` identifies the
-composite attempting the child admission; `source_budget_id()` identifies the
-scope whose source-count budget rejected it.
+For an ordinary data-budget rejection, `source_id()` identifies the source
+doing the work and `source_budget_id()` identifies the local source or
+composite scope whose limit rejected the charge. For example, a `leaf-b`
+assignment rejected by the `outer` composite reports `leaf-b` as the source
+and `outer` as the budget scope. Labels do not change source order,
+final-property checks, or budget accounting.
+
+For a source-count rejection, `source_id()` identifies the composite
+requesting admission of the child, while `source_budget_id()` identifies the
+scope whose source-count budget rejected that admission. The fixed 256-edge
+composite-depth guard is a separate case: `source_id()` identifies the child
+that was not entered, and `source_budget_id()` carries the root label to help
+locate the execution tree. This root label is diagnostic context, not an
+adjustable budget threshold. Flatten a deeper composition while preserving
+source order and merge rules.
 
 The properties parser follows the Java properties escape dialect. It decodes
 `\t`, `\n`, `\r`, `\f`, escaped separators and spaces, valid `\uXXXX` UTF-16
@@ -1176,7 +1182,7 @@ The default `SourceLimits` are:
 | Parser tokens | 1,048,576 |
 | Parser nesting depth | 128 |
 | Cumulative descendant-source admissions within one scope (scope root excluded) | 256 |
-| Nesting depth | 64 |
+| Semantic nesting depth (`max_nesting_depth`) | 64 |
 
 All built-in sources use the same session API for file and in-memory entry
 points. `CompositeConfigSource::builder().limits(...).build()` configures a shared aggregate
@@ -1218,6 +1224,7 @@ use qubit_config::source::SourceLimits;
 let limits = SourceLimits::builder()
     .max_parser_tokens(65_536)
     .max_parser_nesting_depth(96)
+    .max_nesting_depth(64)
     .build();
 assert_eq!(limits.max_parser_tokens(), 65_536);
 ```
@@ -1385,7 +1392,21 @@ instead of parsing the display text.
 
 ### A source exceeds a limit
 
-Read `budget_error()` and use `source_budget_id()` to identify the local or aggregate scope that rejected the charge. Splitting a source may help with a child-local cumulative limit only if every enclosing composite still admits the total input. It does not reset ancestor budgets or solve every resource dimension, such as nesting depth. For an aggregate limit, reduce the total input or adjust that composite's corresponding limit after evaluating the input boundary. Splitting also increases the number of child sources. For example, two sources of 4 UTF-8 bytes each still exceed a composite input-byte limit of 6 bytes: the aggregate charge is 8 bytes regardless of the split.
+Read `budget_error()` for the structured limit kind. For ordinary data charges,
+`source_id()` identifies the source doing the work and `source_budget_id()`
+identifies the rejecting local or aggregate scope. For source-count failures,
+`source_id()` identifies the composite requesting child admission. The fixed
+depth guard reports the child that was not entered and uses the root label as
+`source_budget_id()` to locate the execution tree; that label is not an
+adjustable threshold. Flatten deeper compositions to preserve source order,
+overrides, and final-property checks. Splitting a source may help with a
+child-local cumulative limit only if every enclosing composite still admits
+the total input. It does not reset ancestor budgets or solve every resource
+dimension. For an aggregate limit, reduce the total input or adjust that
+composite's corresponding limit after evaluating the input boundary. Splitting
+also increases the number of child sources. For example, two sources of 4
+UTF-8 bytes each still exceed a composite input-byte limit of 6 bytes: the
+aggregate charge is 8 bytes regardless of the split.
 
 ### A merge changed nothing
 
