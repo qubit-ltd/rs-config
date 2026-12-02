@@ -431,8 +431,9 @@ let sources = CompositeConfigSource::builder()
 `source_budget_id()` 指向拒绝该扣费的局部来源或组合来源。例如 `leaf-b` 的赋值被 `outer`
 组合来源拒绝时，来源标识是 `leaf-b`，预算作用域是 `outer`。标签不会改变来源顺序、final 校验或预算记账。
 
-来源数拒绝时，`source_id()` 指向请求准入子来源的组合来源，`source_budget_id()` 指向
-拒绝此次准入的来源数预算作用域。固定的 256 条组合调度边深度保护则属于特殊情况：
+来源数拒绝时，`source_id()` 指向报告此次准入扣减的来源：内置组合来源报告其后代准入，
+自定义来源也可通过 `SourceLoadContext::consume_sources` 报告准入；`source_budget_id()` 指向
+拒绝此次扣减的来源数预算作用域。固定的 256 条组合调度边深度保护则属于特殊情况：
 `source_id()` 指向尚未进入的子来源，`source_budget_id()` 使用根标签帮助定位执行树。
 该根标签只是诊断定位信息，不是可调整的扣减阈值。应扁平化更深的组合，同时保留来源顺序和合并规则。
 
@@ -1057,13 +1058,14 @@ TOML 和 YAML 配置源会把映射展开成点分配置项，接受标量、空
 配置项和语义输出深度检查仍发生在 AST 构建后的 flatten 阶段。`max_parser_tokens` 按 scanner/lexer
 返回的 token 计数并在 source 与所有外层 composite 间累计；TOML 的空白、注释、换行和 EOF 也计入。
 Parser nesting depth 对每个输入单独检查，根深度为 0；YAML 按 collection 层级计数，TOML 使用保守的
-结构上界（每个点分 key 段最多计两层，array/inline 容器还会增加层级），因此不等同于语义 `max_depth`。
+结构上界（每个点分 key 段最多计两层，array/inline 容器还会增加层级），因此不等同于语义 `max_nesting_depth`。
 这些限制减少送入 backend 的工作，但不保证严格内存或 CPU 上限；单个大 token 和准入后的 AST 仍有成本。
 
 `max_sources` 限制此作用域内累计准入的后代来源数，不计作用域根。进入一个嵌套组合来源会计 1，
 该组合来源之后进入的每个来源也会在所有外层作用域各计 1。例如 `outer -> inner -> leaf-a, leaf-b`，
 `outer` 的限额至少为 3，`inner` 至少为 2。每次加载都会创建新的预算。该计数限制准入的来源数，
-不限制组合嵌套深度。执行器还会独立拒绝超过 256 条活动子来源边的内置组合调度（根深度为 0），
+不限制组合嵌套深度。自定义来源若准入后代，须通过 `SourceLoadContext::consume_sources` 报告扣减；
+此时 `source_id()` 是发起调用的自定义来源。执行器还会独立拒绝超过 256 条活动子来源边的内置组合调度（根深度为 0），
 并返回 `SourceLimitExceeded` 和 `SourceLimitKind::SourceNestingDepth`；提高 `max_sources` 或使用
 `SourceLimits::unbounded()` 都不能关闭该固定保护。请扁平化更深的组合，以保留来源顺序、覆盖规则和 final
 属性检查。此保护不涵盖自定义来源自行递归，也不保证任意自定义来源树都能安全销毁。仍应保留保守的有限来源数限额。
@@ -1167,7 +1169,7 @@ fn main() -> Result<(), ConfigError> {
 `source_id()` 可以减少对具体来源诊断变体的依赖。
 配置源预算失败时，普通数据扣费由 `source_id()` 标识正在处理数据的来源，
 `source_budget_id()` 标识拒绝扣费的局部或聚合预算；`budget_error()` 返回结构化的 rs-budget 错误。
-来源数失败时，`source_id()` 标识请求准入子来源的组合来源。固定深度保护报告尚未进入的子来源，
+来源数失败时，`source_id()` 标识报告准入扣减的来源，包括调用 `SourceLoadContext::consume_sources` 的自定义来源。固定深度保护报告尚未进入的子来源，
 并以 `source_budget_id()` 返回根标签来定位执行树；该标签不是可调整的预算阈值，应通过扁平化组合处理更深的结构。
 保存的 overlay 也可按累计聚合预算准入；单个解析文本仍受单值限制。启用累计准入时，
 预算超限错误可能优先于后续解析错误。
@@ -1225,7 +1227,7 @@ if let Some(location) = error.source_location() {
 ### 配置源超出限制
 
 读取 `budget_error()` 查看结构化限额类别。普通数据扣费中，`source_id()` 标识处理数据的来源，
-`source_budget_id()` 标识拒绝扣费的局部或聚合作用域；来源数失败中，`source_id()` 标识请求准入子来源的组合来源。
+`source_budget_id()` 标识拒绝扣费的局部或聚合作用域；来源数失败中，`source_id()` 标识报告准入扣减的来源，包括调用 `SourceLoadContext::consume_sources` 的自定义来源。
 固定深度保护报告尚未进入的子来源，并以根标签作为 `source_budget_id()` 来定位执行树；该标签不是可调整的阈值。
 应扁平化更深组合以保留来源顺序、覆盖和 final 校验。拆分配置源只有在每个外层组合配置源仍能容纳总输入时，才可能缓解子配置源的局部累计限制；它不会重置祖先预算，也不能解决所有资源维度。聚合限额超限时，应减少总输入，或在评估输入边界后调整该组合配置源的对应限额。拆分还会增加子配置源数量。例如，两个各含 4 个 UTF-8 字节的配置源，在输入字节上限为 6 的组合配置源中仍累计消耗 8 字节，不会因拆层而通过。
 
