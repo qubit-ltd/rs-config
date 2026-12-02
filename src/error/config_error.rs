@@ -126,10 +126,10 @@ pub enum ConfigError {
         /// For ordinary data charges, `source_id` identifies the source doing
         /// the work. A source-count rejection identifies the source that
         /// reported the admission charge; a custom source can report charges
-        /// through `SourceLoadContext::consume_sources`. The fixed composite-depth guard is
-        /// a special case: `source_id` identifies the child that was not
-        /// entered, while this field identifies the root label of the
-        /// execution tree.
+        /// through `SourceLoadContext::consume_sources`. The fixed
+        /// composite-depth guard is a special case: `source_id`
+        /// identifies the child that was not entered, while this field
+        /// identifies the root label of the execution tree.
         budget_id: String,
         /// Bounded resource dimension.
         kind: SourceLimitKind,
@@ -598,9 +598,9 @@ impl ConfigError {
     /// For ordinary source-limit errors this identifies the source doing the
     /// work. A source-count error identifies the source that reported the
     /// admission charge; custom sources can report charges through
-    /// `SourceLoadContext::consume_sources`. The fixed composite-depth guard instead identifies the
-    /// child source that was not entered; its budget identifier is the root
-    /// label used to locate the execution tree.
+    /// `SourceLoadContext::consume_sources`. The fixed composite-depth guard
+    /// instead identifies the child source that was not entered; its budget
+    /// identifier is the root label used to locate the execution tree.
     ///
     /// # Returns
     ///
