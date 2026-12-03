@@ -488,11 +488,13 @@ pub trait ConfigReader: internal::Sealed {
     /// Reads the value from the first candidate not effectively missing under
     /// the active read policy.
     ///
-    /// Absent, unset, and policy-missing candidates are skipped. Concrete
-    /// empty collections remain present. A defaultable `ValueMissing` from a
-    /// custom conversion is skipped; other conversion and collection-item
-    /// errors stop the search. Blank strings are missing only when the active
-    /// read policy says so.
+    /// Every candidate key is validated before lookup. Absent, unset, and
+    /// policy-missing candidates are skipped. Present values, including empty
+    /// collections, reach target conversion; a successful conversion selects
+    /// the candidate. A defaultable `ValueMissing` from a custom conversion is
+    /// skipped; other conversion errors and non-defaultable collection-item
+    /// missing errors stop the search. Blank strings are missing only when
+    /// the active read policy says so.
     ///
     /// # Type Parameters
     ///
@@ -532,10 +534,12 @@ pub trait ConfigReader: internal::Sealed {
     /// Reads and interpolates the value from the first candidate not
     /// effectively missing under the active read policy.
     ///
-    /// Concrete empty collections remain present and stop the candidate
-    /// search. A defaultable `ValueMissing` from a custom conversion is
-    /// treated as missing and advances to the next candidate; other conversion
-    /// errors, interpolation errors, and non-defaultable collection-item
+    /// Every candidate key is validated before lookup. Absent, unset, and
+    /// policy-missing candidates are skipped. Present values, including empty
+    /// collections, reach interpolation and target conversion; a successful
+    /// conversion selects the candidate. A defaultable `ValueMissing` from a
+    /// custom conversion advances to the next candidate; other conversion,
+    /// interpolation, resource-limit, and non-defaultable collection-item
     /// missing errors stop the search.
     ///
     /// # Type Parameters
@@ -548,11 +552,10 @@ pub trait ConfigReader: internal::Sealed {
     ///
     /// # Returns
     ///
-    /// The interpolated value from the first candidate not effectively missing
-    /// under the active read policy. A concrete empty collection is present. A
-    /// defaultable `ValueMissing` from a custom conversion advances to the
-    /// next candidate; other conversion errors, interpolation errors, and
-    /// non-defaultable collection-item missing errors stop the search.
+    /// The interpolated value from the first candidate whose conversion
+    /// succeeds. A defaultable `ValueMissing` from a custom conversion
+    /// advances to the next candidate; other conversion errors, interpolation
+    /// errors, and non-defaultable collection-item missing errors stop.
     ///
     /// # Errors
     ///

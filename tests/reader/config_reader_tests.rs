@@ -1155,8 +1155,12 @@ fn test_independent_gets_do_not_share_conversion_usage() {
 fn test_empty_collection_first_never_uses_a_default() {
     let mut config = Config::new();
     config.set("ports", Vec::<i32>::new()).unwrap();
+    config.set("fallback", vec![8080_i32]).unwrap();
     let error = config.get_or::<i32>("ports", 8080).unwrap_err();
     assert!(matches!(error, ConfigError::ValueError { .. }));
+    let error = config.get_any::<i32>(["ports", "fallback"]).unwrap_err();
+    assert!(matches!(error, ConfigError::ValueError { .. }));
+    assert!(config.get_any::<Vec<i32>>(["ports", "fallback"]).unwrap().is_empty());
     assert!(config.get::<Vec<i32>>("ports").unwrap().is_empty());
 }
 
