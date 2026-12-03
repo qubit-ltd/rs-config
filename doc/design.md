@@ -412,11 +412,14 @@ covered 255/256/257 and 1,025-edge chains and a wide 1,025-child source across
 debug/release, 2/8 MiB stacks, and default/raised/unbounded policies; tested
 chains completed or returned a structured error and reached destruction.
 These single-machine results do not guarantee stack safety on every platform or
-for custom recursion and arbitrary source-tree destruction. Remove redundant
-wrappers from deep built-in compositions while preserving source order,
-required local budget groups, merge boundaries, and final checks. A retained
-group retains its local budget; fully flattening moves those leaves under the
-outer budget. Keep source-count limits finite and conservative.
+for custom recursion and arbitrary source-tree destruction. Simplify deep
+built-in compositions only when the resulting layout preserves source order,
+necessary local budget groups, merge boundaries, and final checks. Retaining a
+group keeps its local budget; fully flattening moves its leaves under the outer
+budget. For example, two 3-byte leaves fail under a local 3-byte group budget
+but pass under a 6-byte outer budget after flattening. This changes budget
+attribution and can change which error occurs first. Keep source-count limits
+finite and conservative.
 
 Source byte, assignment, node, parser-token, and child-source charges are
 cumulative and are committed to local and aggregate scopes only when every

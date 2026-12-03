@@ -343,7 +343,8 @@ reader 会先按输入顺序校验所有键，再按优先级查找值。因此�
 立即返回，不会继续尝试后备键，也不会被默认值掩盖。详见 [`ConfigNames`](../src/key/config_names.rs)
 和 [`ConfigError` API 文档](https://docs.rs/qubit-config/latest/qubit_config/enum.ConfigError.html)。
 非法候选键通过 `path()` 取得被拒绝的键，此时 `candidate_paths()` 为 `None`。
-所有合法候选都缺失时，`candidate_paths()` 才按查找顺序返回这些键。
+所有合法候选都缺失时，只有必需候选读取会通过 `candidate_paths()` 按查找顺序返回这些键；
+可选候选读取返回 `None`，默认候选读取返回给定默认值。`path()` 不用于取得候选列表。
 根 reader 和相对路径的 `ConfigSection` 都遵循此规则。
 
 ### 使用只读 reader 和 section
