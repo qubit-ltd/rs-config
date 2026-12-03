@@ -349,8 +349,8 @@ fn main() -> Result<(), ConfigError> {
 后续候选，也不会被默认值掩盖。特别是，把已存储的空集合转换为内置标量类型会报错，不会回退到
 下一个键；按集合类型读取则会成功返回空集合。详见 [`ConfigNames`](../src/key/config_names.rs)
 和 [`ConfigError` API 文档](https://docs.rs/qubit-config/latest/qubit_config/error/enum.ConfigError.html#method.candidate_paths)。
-对于插值标量，读取器会先展开文本，再按空白策略判断是否缺失，因此展开后变为空白的内容也可能被视为缺失。
-内置集合转换会逐项展开字符串；空 `Vec<T>` 是成功结果，而将空集合读作内置标量会产生转换错误。
+标量读取会先准备标量文本，再按空白策略判断是否缺失；启用插值时，会先展开文本，因此展开后为空白的内容也可能被视为缺失。
+内置集合转换会逐项展开并转换字符串。自定义 `FromConfig` 收到原始 `Property` 和读取器提供的上下文，不会收到预先转换的属性。空 `Vec<T>` 是成功结果，而将空集合读作内置标量会产生转换错误。
 集合中的任一元素转换失败都会直接报错。自定义 `FromConfig` 会收到原始 `Property` 和读取器提供的
 `ConfigParseContext`，因此可以自行定义转换规则和可默认缺失的条件。
 非法候选键通过 `path()` 取得被拒绝的键，此时 `candidate_paths()` 为 `None`。

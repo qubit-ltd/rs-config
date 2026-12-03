@@ -61,11 +61,13 @@ Coverage runs for the same project root share the parent lock at
 `target/infra/coverage-run.lock`. Nested collection from the same CI run uses a
 child slot under that parent's `transaction.*` directory; sibling nested runs
 are rejected until the active child finishes, then may be retried. Before
-collection, an existing root `coverage.json` is moved to a same-filesystem
-backup. The parent records its owner in `coverage-run.lock/pid`, its active
+collection, the parent and child logic move an existing root `coverage.json`
+regular file or symbolic link to a same-filesystem backup; an ordinary directory
+is not backed up. A `backup-path` marker is written only when that backup is
+actually created. The parent records its owner in `coverage-run.lock/pid`, its active
 transaction in `transaction.*/parent-pid`, and the prior report location in
 `coverage-run.lock/backup-path`. A nested collector has its own
-`transaction.*/child-run.lock/pid` and, when it backs up a report,
+`transaction.*/child-run.lock/pid` and, only when it creates a backup,
 `transaction.*/child-run.lock/backup-path`. Diagnostics name the applicable
 parent or child lock, transaction/child slot, and backup path. A nested child
 interruption also identifies its own backup and the parent lock's `backup-path`

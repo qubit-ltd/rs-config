@@ -374,8 +374,12 @@ even when `preferred` exists. During lookup, an absent value, an unset value,
 or a value treated as missing by the active read policy is skipped. For
 ordinary scalar reads, a blank string is policy-missing only when
 `BlankStringPolicy::TreatAsMissing` is active. A present candidate is then
-interpolated when requested and converted to the target type. A successful
-conversion selects it; if a custom conversion returns a `ValueMissing` marked
+interpolated when requested and converted to the target type. For scalar
+strings, the reader checks blankness on the prepared scalar text, after
+interpolation when enabled. Built-in collection conversions expand and convert
+string elements one at a time. A custom `FromConfig` receives the original
+`Property` and reader-provided parse context. A successful conversion selects
+the candidate; if a custom conversion returns a `ValueMissing` marked
 defaultable for conversion, lookup continues to the next key. This also applies
 when the custom target rejects an otherwise present empty collection.
 

@@ -494,7 +494,13 @@ pub trait ConfigReader: internal::Sealed {
     /// the candidate. A defaultable `ValueMissing` from a custom conversion is
     /// skipped; other conversion errors and non-defaultable collection-item
     /// missing errors stop the search. Blank strings are missing only when
-    /// the active read policy says so.
+    /// the active read policy says so. All keys are validated in input order
+    /// before lookup; candidates are then converted in priority order, and the
+    /// first success wins. A custom conversion receives the original
+    /// `Property` and parse context; its defaultable `ValueMissing` advances
+    /// to the next candidate. Built-in collection elements are converted
+    /// individually. On exhaustion this required read reports all candidate
+    /// paths in lookup order.
     ///
     /// # Type Parameters
     ///
@@ -540,7 +546,12 @@ pub trait ConfigReader: internal::Sealed {
     /// conversion selects the candidate. A defaultable `ValueMissing` from a
     /// custom conversion advances to the next candidate; other conversion,
     /// interpolation, resource-limit, and non-defaultable collection-item
-    /// missing errors stop the search.
+    /// missing errors stop the search. Keys are prechecked in input order,
+    /// then converted in priority order; the first success wins. Custom
+    /// conversions receive the original `Property` and parse context, while
+    /// built-in collection elements are expanded and converted individually.
+    /// Scalar blankness is checked after interpolation. On exhaustion this
+    /// required read reports all candidate paths in lookup order.
     ///
     /// # Type Parameters
     ///
@@ -584,7 +595,10 @@ pub trait ConfigReader: internal::Sealed {
     /// custom conversion is treated as missing and skipped; other conversion
     /// errors and non-defaultable collection-item missing errors stop the
     /// search. Blank strings are missing only when the active read policy
-    /// says so.
+    /// says so. All keys are prechecked before lookup, then converted in
+    /// priority order; exhaustion returns `None`. Custom conversions receive
+    /// the original `Property` and parse context, and built-in collection
+    /// elements are converted individually.
     ///
     /// # Type Parameters
     ///
@@ -660,7 +674,10 @@ pub trait ConfigReader: internal::Sealed {
     /// absent, unset, or effectively missing under the active read policy.
     /// Empty collections remain present. A defaultable `ValueMissing` from a
     /// custom conversion advances to the next key; other conversion errors
-    /// are not hidden.
+    /// are not hidden. All keys are prechecked before lookup, then converted
+    /// in priority order; exhaustion uses the supplied default. Custom
+    /// conversions receive the original `Property` and parse context, while
+    /// built-in collection elements are converted individually.
     ///
     /// # Type Parameters
     ///
@@ -702,7 +719,10 @@ pub trait ConfigReader: internal::Sealed {
     /// Reads an interpolated value from any key, using `default` only when all
     /// candidates are absent, unset, or effectively missing under the active
     /// read policy. Empty collections remain present, and errors are not
-    /// hidden.
+    /// hidden. All keys are prechecked before lookup, then converted in
+    /// priority order; exhaustion uses the supplied default. Custom
+    /// conversions receive the original `Property` and parse context, and
+    /// built-in collection strings are expanded and converted individually.
     ///
     /// # Type Parameters
     ///

@@ -48,7 +48,7 @@ python3 -B scripts/check-coverage-files.py coverage.json --config .infra/coverag
 `--metric-overrides PATH` 指定其他项目 sidecar。单元测试和 pipeline fixture
 通过检查器默认路径提供各自隔离的 sidecar。
 
-同一项目根目录的覆盖率运行共用父锁 `target/infra/coverage-run.lock`。同一 CI 运行中的嵌套收集使用父锁下 `transaction.*` 目录中的子槽；已有子运行时，兄弟运行会被拒绝，待活动子运行结束后可重试。收集前，根目录已有的 `coverage.json` 会移入同一文件系统上的备份。父锁用 `coverage-run.lock/pid` 记录所有者，用 `transaction.*/parent-pid` 标记当前事务，并在 `coverage-run.lock/backup-path` 记录旧报告位置。嵌套收集有独立的 `transaction.*/child-run.lock/pid`；若其备份报告，则位置记录在 `transaction.*/child-run.lock/backup-path`。诊断会指出适用的父锁或子锁、事务/子槽和备份路径；子进程中断诊断还会指出自身备份以及父锁中的 `backup-path` 标记。
+同一项目根目录的覆盖率运行共用父锁 `target/infra/coverage-run.lock`。同一 CI 运行中的嵌套收集使用父锁下 `transaction.*` 目录中的子槽；已有子运行时，兄弟运行会被拒绝，待活动子运行结束后可重试。收集前，父、子逻辑仅会将根目录已有的普通文件或符号链接 `coverage.json` 移入同一文件系统上的备份；普通目录不会备份。只有实际创建备份时才会写入 `backup-path` 标记。父锁用 `coverage-run.lock/pid` 记录所有者，用 `transaction.*/parent-pid` 标记当前事务，并在 `coverage-run.lock/backup-path` 记录旧报告位置。嵌套收集有独立的 `transaction.*/child-run.lock/pid`；仅当其实际创建报告备份时，位置才记录在 `transaction.*/child-run.lock/backup-path`。诊断会指出适用的父锁或子锁、事务/子槽和备份路径；子进程中断诊断还会指出自身备份以及父锁中的 `backup-path` 标记。
 
 普通自动收尾根据根目录 `coverage.json` 目录项决定备份处理：根目录项不存在时恢复备份；任何根目录项存在时丢弃备份。因此，普通失败收集即使在根目录留下未通过覆盖率门禁的诊断输出，也会保留该输出并删除备份。若运行被中断，应保留带标记的父子锁，并在恢复前停止父进程及所有可能写报告的子进程。先保存诊断输出、适用的每个 `backup-path` 标记内容，以及可能需要移走的根目录项，再改变任何目录项。父标记指向父运行开始前的报告；子标记指向嵌套收集前的输入，应按回滚范围选择对应标记，并检查真实备份目录项（包括普通文件或符号链接）。引导脚本仅备份根报告路径上的普通文件或符号链接；若旧根路径是普通目录，则不会备份，可能没有标记或备份。相对或悬空符号链接移入备份目录后可能无法解析；恢复时应移动链接目录项本身并保留原链接文字。
 
