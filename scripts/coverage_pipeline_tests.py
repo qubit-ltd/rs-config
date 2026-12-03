@@ -776,6 +776,122 @@ class CoveragePipelineTests(unittest.TestCase):
         self.assertEqual(report["data"][0]["files"][0]["summary"]["functions"]["percent"], 100)
         self.assertFalse((self.root / "target/infra/coverage-run.lock").exists())
 
+    def test_empty_parent_pid_write_failure_rolls_back_lock_and_preserves_report(self) -> None:
+        original = b"report before empty pid write\x00\n"
+        (self.root / "coverage.json").write_bytes(original)
+        fake_bin = self.root / "fake-bin"
+        fake_bin.mkdir()
+        marker = self.root / "pid-directory-injected.once"
+        real_mkdir = shutil.which("mkdir")
+        assert real_mkdir is not None
+        self.write_script("fake-bin/mkdir", f"""
+            #!/usr/bin/env bash
+            set -euo pipefail
+            target=${{!#}}
+            '{real_mkdir}' "$@"
+            if [[ "$target" == *'/target/infra/coverage-run.lock' && ! -e '{marker}' ]]; then
+                : > '{marker}'
+                '{real_mkdir}' "$target/pid"
+            fi
+        """)
+        environment = self.fixture_environment()
+        environment.update({
+            "PATH": f"{fake_bin}{os.pathsep}{environment['PATH']}",
+            "TEST_COVERAGE_MODE": "success",
+            "TEST_LOG": str(self.log),
+            "TEST_REPORT": str(self.root / "coverage.json"),
+            "TEST_REPORT_WRITER": str(self.root / "write_report.py"),
+            "TEST_SOURCE": str(self.root / "src/app.rs"),
+            "RS_INFRA_SHARED_ROOT": str(self.shared_root),
+            "RS_INFRA_TOOLS_BIN": str(self.root / "manager"),
+        })
+
+        failed = subprocess.run(
+            ["bash", str(self.root / "scripts/check-project-coverage.sh")],
+            cwd=self.root, env=environment, capture_output=True, text=True, check=False,
+        )
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("unable to write coverage lock owner", failed.stderr)
+        self.assertEqual((self.root / "coverage.json").read_bytes(), original)
+        self.assertFalse((self.root / "target/infra/coverage-run.lock").exists())
+
+        retried = subprocess.run(
+            ["bash", str(self.root / "scripts/check-project-coverage.sh")],
+            cwd=self.root, env=environment, capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(retried.returncode, 0, retried.stdout + retried.stderr)
+        report = json.loads((self.root / "coverage.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["data"][0]["files"][0]["summary"]["functions"]["percent"], 100)
+        self.assertFalse((self.root / "target/infra/coverage-run.lock").exists())
+
+    def test_term_before_parent_publication_rolls_back_and_retries(self) -> None:
+        original = b"report before unpublished transaction\x00\n"
+        (self.root / "coverage.json").write_bytes(original)
+        fake_bin = self.root / "fake-bin"
+        fake_bin.mkdir()
+        marker = self.root / "mkdir-barrier-used.once"
+        ready = self.root / "mkdir.ready"
+        release = self.root / "mkdir.release"
+        real_mkdir = shutil.which("mkdir")
+        assert real_mkdir is not None
+        self.write_script("fake-bin/mkdir", f"""
+            #!/usr/bin/env bash
+            set -euo pipefail
+            target=${{!#}}
+            '{real_mkdir}' "$@"
+            if [[ "$target" == *'/target/infra/coverage-run.lock' && ! -e '{marker}' ]]; then
+                : > '{marker}'
+                : > '{ready}'
+                trap '' TERM
+                while [[ ! -e '{release}' ]]; do :; done
+            fi
+        """)
+        environment = self.fixture_environment()
+        environment.update({
+            "PATH": f"{fake_bin}{os.pathsep}{environment['PATH']}",
+            "TEST_COVERAGE_MODE": "success",
+            "TEST_LOG": str(self.log),
+            "TEST_REPORT": str(self.root / "coverage.json"),
+            "TEST_REPORT_WRITER": str(self.root / "write_report.py"),
+            "TEST_SOURCE": str(self.root / "src/app.rs"),
+            "RS_INFRA_SHARED_ROOT": str(self.shared_root),
+            "RS_INFRA_TOOLS_BIN": str(self.root / "manager"),
+        })
+        first = subprocess.Popen(
+            ["bash", str(self.root / ".infra/bin/coverage.sh"), "--check-project-files"],
+            cwd=self.root, env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, start_new_session=True,
+        )
+        try:
+            for _ in range(500):
+                if ready.exists():
+                    break
+                if first.poll() is not None:
+                    self.fail(f"wrapper exited before pre-publication barrier: {first.communicate()}")
+                import time
+                time.sleep(0.01)
+            self.assertTrue(ready.exists(), "wrapper did not reach pre-publication barrier")
+            os.kill(first.pid, signal.SIGTERM)
+            release.touch()
+            stdout, stderr = first.communicate(timeout=10)
+            self.assertEqual(first.returncode, 143, stdout + stderr)
+            self.assertEqual((self.root / "coverage.json").read_bytes(), original)
+            self.assertFalse((self.root / "target/infra/coverage-run.lock").exists())
+        finally:
+            release.touch()
+            if first.poll() is None:
+                os.killpg(first.pid, signal.SIGKILL)
+                first.communicate(timeout=10)
+
+        retried = subprocess.run(
+            ["bash", str(self.root / "scripts/check-project-coverage.sh")],
+            cwd=self.root, env=environment, capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(retried.returncode, 0, retried.stdout + retried.stderr)
+        report = json.loads((self.root / "coverage.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["data"][0]["files"][0]["summary"]["functions"]["percent"], 100)
+        self.assertFalse((self.root / "target/infra/coverage-run.lock").exists())
+
     def test_collection_failure_restores_relative_report_symlink_without_new_report(self) -> None:
         target = self.root / "coverage-target.json"
         target_bytes = b"report behind relative symlink\x00\n"
