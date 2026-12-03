@@ -299,11 +299,13 @@ add a reverse business-struct-to-configuration serializer. Wire V1 is unchanged.
 
 ### Recovering from an existing local checkout
 
-The candidate rs-config checkout's `.infra/ci/local-path-dependencies.tsv` is
-the source of truth for dependency paths, expected repository identities, and
-fixed SHAs. An existing checkout is accepted only when its `origin` identifies
-the expected GitHub repository, its `HEAD` equals the pinned SHA, and its
-working tree is clean. GitHub origins may use HTTPS
+The candidate rs-config checkout's
+[`.infra/ci/local-path-dependencies.tsv`](.infra/ci/local-path-dependencies.tsv)
+is the source of truth for dependency paths, expected repository identities, and
+fixed SHAs. Use the row whose relative path is
+`../../rust-infra/rs-infra-tools`. An existing checkout is accepted only when
+its `origin` identifies the expected GitHub repository, its `HEAD` equals the
+pinned SHA, and its working tree is clean. GitHub origins may use HTTPS
 (`https://github.com/qubit-ltd/<repository>.git`), SCP SSH
 (`git@github.com:qubit-ltd/<repository>.git`), or SSH URI
 (`ssh://git@github.com/qubit-ltd/<repository>.git`) forms.
@@ -311,8 +313,7 @@ working tree is clean. GitHub origins may use HTTPS
 If an existing local checkout does not meet those requirements, first create
 an isolated rs-config checkout. Place clean checkouts at the exact pinned
 relative paths from that candidate's TSV, or let the prepare script fill
-missing positions. The current candidate pins `rs-infra-tools` to
-`a587fe51bbb92d8ade9acfd86c5b4208a446437b`; for this layout the positions are:
+missing positions. For this layout the positions are:
 
 ```text
 <isolation-root>/rust-common/{rs-config,rs-value,rs-datatype}

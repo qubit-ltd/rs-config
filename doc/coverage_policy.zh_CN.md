@@ -9,10 +9,9 @@
 
 使用本地覆盖率基础设施前，请先在仓库根目录执行
 [`./.infra/bin/prepare-local-path-dependencies.sh`](../README.zh_CN.md#测试)，准备固定版本的路径依赖。
-候选 `.infra/ci/local-path-dependencies.tsv` 定义相对目录、预期 GitHub 仓库身份和固定 SHA；已有 checkout
-必须具有匹配的 origin 与 `HEAD`，且工作区干净。origin 可使用 HTTPS、SCP SSH 或
-`ssh://git@github.com/` 形式。当前候选将 `rs-infra-tools` 固定在
-`a587fe51bbb92d8ade9acfd86c5b4208a446437b`。如果本地已有 checkout 不符合要求，
+候选 [`.infra/ci/local-path-dependencies.tsv`](../.infra/ci/local-path-dependencies.tsv) 定义相对目录、预期 GitHub 仓库身份和固定 SHA；使用相对路径为 `../../rust-infra/rs-infra-tools` 的行。
+已有 checkout 必须具有匹配的 origin 与 `HEAD`，且工作区干净。origin 可使用 HTTPS、SCP SSH 或
+`ssh://git@github.com/` 形式。如果本地已有 checkout 不符合要求，
 请按[本地依赖 checkout 不匹配时的恢复方法](../README.zh_CN.md#local-path-checkout-recovery)准备隔离布局；
 该步骤也说明相对目录布局及如何保留原开发副本。
 
@@ -32,6 +31,10 @@ python3 -B scripts/check-coverage-files.py coverage.json --config .infra/coverag
 检查器还会默认读取 `scripts/coverage-metric-overrides.json`。可用
 `--metric-overrides PATH` 指定其他项目 sidecar。单元测试和 pipeline fixture
 通过检查器默认路径提供各自隔离的 sidecar。
+
+同一项目根目录的覆盖率运行共用一把锁。若已有运行正在进行，命令会报告覆盖率运行中并退出；待其结束后重试。
+收集前，已有的 `coverage.json` 会移入同一文件系统上的备份。失败运行未生成新报告时会恢复旧报告；成功运行则保留新生成的报告并删除备份。
+若运行被中断，锁会保留。确认 bootstrap 和写报告的子进程都已停止后，按锁的恢复诊断处理，再重试。
 
 CI 的 `coverage-files` job 会下载 `rust-ci` job 生成的 `coverage-reports` artifact，并使用相同的
 `.infra/coverage/coverage.json` 策略检查 `artifacts/coverage/coverage.json`。共享覆盖率汇总和 badge

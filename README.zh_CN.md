@@ -284,12 +284,12 @@ Wire V1 保持不变。
 ### 本地依赖 checkout 不匹配时的恢复方法
 
 如果现有开发 checkout 被占用、来源或 SHA 不符，或包含未提交改动，请先新建一个隔离的
-`rs-config` checkout，再按这个候选 checkout 的 `.infra/ci/local-path-dependencies.tsv` 安排依赖。
-该 TSV 是相对路径、预期 GitHub 仓库身份和固定 SHA 的依据。仓库 origin 可使用 HTTPS
+`rs-config` checkout，再按这个候选 checkout 的
+[`.infra/ci/local-path-dependencies.tsv`](.infra/ci/local-path-dependencies.tsv) 安排依赖。
+使用相对路径为 `../../rust-infra/rs-infra-tools` 的行。该 TSV 是相对路径、预期 GitHub 仓库身份和固定 SHA 的依据。仓库 origin 可使用 HTTPS
 （`https://github.com/qubit-ltd/<repository>.git`）、SCP SSH
 （`git@github.com:qubit-ltd/<repository>.git`）或 SSH URI
-（`ssh://git@github.com/qubit-ltd/<repository>.git`）。当前候选将 `rs-infra-tools` 固定在
-`a587fe51bbb92d8ade9acfd86c5b4208a446437b`；目录布局为：
+（`ssh://git@github.com/qubit-ltd/<repository>.git`）。目录布局为：
 
 ```text
 <隔离根>/rust-common/{rs-config,rs-value,rs-datatype}

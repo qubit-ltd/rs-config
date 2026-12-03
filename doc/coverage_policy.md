@@ -11,13 +11,13 @@ production, then applies its own file-level policy to `src/`.
 Before using local coverage infrastructure, prepare the dependencies from the
 rs-config root as described in the README's
 [recovery steps for an existing local checkout](../README.md#recovering-from-an-existing-local-checkout).
-That candidate's `.infra/ci/local-path-dependencies.tsv` defines the relative
-layout, expected GitHub repository identities, and fixed SHAs. An existing
-checkout must have the expected origin and pinned `HEAD`, with a clean working
-tree. Equivalent origins may use HTTPS, SCP SSH, or `ssh://git@github.com/`.
-The current candidate pins `rs-infra-tools` to
-`a587fe51bbb92d8ade9acfd86c5b4208a446437b`. Run the normal coverage entrypoint
-below from that same rs-config root.
+That candidate's
+[`.infra/ci/local-path-dependencies.tsv`](../.infra/ci/local-path-dependencies.tsv)
+defines the relative layout, expected GitHub repository identities, and fixed
+SHAs. Use the row whose relative path is `../../rust-infra/rs-infra-tools`. An
+existing checkout must have the expected origin and pinned `HEAD`, with a clean
+working tree. Equivalent origins may use HTTPS, SCP SSH, or `ssh://git@github.com/`.
+Run the normal coverage entrypoint below from that same rs-config root.
 
 Run the complete local coverage flow with:
 
@@ -35,6 +35,15 @@ python3 -B scripts/check-coverage-files.py coverage.json --config .infra/coverag
 The checker also reads `scripts/coverage-metric-overrides.json` by default. Pass
 `--metric-overrides PATH` to select another project sidecar. Unit and pipeline
 fixtures provide their own sidecar explicitly through the checker default path.
+
+Coverage runs for the same project root share a lock. If another run is active,
+the command reports that coverage is already running and exits; retry after it
+finishes. Before collection, an existing `coverage.json` is moved to a
+same-filesystem backup. A failed run restores that prior report when no new
+report was produced; a successful run keeps the newly generated report and
+discards the backup. If a run is interrupted, the lock is retained: wait until
+the bootstrap and report-writing child processes have stopped, then follow the
+lock's recovery diagnostic before retrying.
 
 The CI `coverage-files` job downloads the `coverage-reports` artifact produced
 by the `rust-ci` job and checks `artifacts/coverage/coverage.json` against the
