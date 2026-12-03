@@ -312,7 +312,9 @@ impl Config {
     /// A defaultable `ValueMissing` from a custom conversion advances to the
     /// next candidate. Other missing-value, interpolation, resource-limit,
     /// conversion, and non-defaultable collection-item missing errors are
-    /// returned.
+    /// returned. Scalar blankness is checked on expanded text; collection
+    /// strings are expanded one element at a time. An empty `Vec<T>` succeeds,
+    /// while an empty collection read as a built-in scalar is an error.
     #[inline(always)]
     pub fn get_any_interpolated<T>(&self, names: impl ConfigNames) -> ConfigResult<T>
     where
@@ -344,6 +346,7 @@ impl Config {
     /// A defaultable `ValueMissing` from a custom conversion is treated as
     /// missing and advances to the next candidate. Other conversion errors
     /// and non-defaultable collection-item missing errors stop the search.
+    /// Custom conversions receive the original `Property` and parse context.
     pub fn get_optional_any<T>(&self, names: impl ConfigNames) -> ConfigResult<Option<T>>
     where
         T: FromConfig,
@@ -380,6 +383,9 @@ impl Config {
     /// resource-limit, or non-defaultable conversion error. A defaultable
     /// `ValueMissing` from a custom conversion is treated as missing and
     /// advances to the next candidate; interpolation errors stop the search.
+    /// Scalar blankness is checked after interpolation; collection strings
+    /// are expanded one element at a time. An empty `Vec<T>` succeeds, while
+    /// an empty collection read as a built-in scalar is an error.
     #[inline(always)]
     pub fn get_optional_any_interpolated<T>(&self, names: impl ConfigNames) -> ConfigResult<Option<T>>
     where
