@@ -48,24 +48,35 @@ transaction in `transaction.*/parent-pid`, and the prior report location in
 `transaction.*/child-run.lock/backup-path`. Diagnostics name the applicable
 parent or child lock, transaction/child slot, and backup path. A nested child
 interruption also identifies its own backup and the parent lock's `backup-path`
-marker. A failed run restores the prior report when no new report was produced;
-a successful run keeps the new root report and discards the backup. If
-interrupted, retain the marked parent and child locks. Before reading markers
-or recovering anything, confirm that the parent process and every child process
-that can write a report have stopped. Read each applicable `backup-path` marker,
-then inspect the backup directory entry itself (including whether it is a
-regular file or a symbolic link) and verify that the marked entry exists. A
-parent marker identifies the report snapshot from before the entire parent run;
-a child marker identifies the input snapshot taken just before that nested
-collection. For a full parent transaction rollback, choose the parent snapshot.
-To restore the nested collector's input, choose the child snapshot. A relative
-symbolic link may stop resolving while it is inside the backup directory
-because its relative target is interpreted from that new location; restore the
-link object itself to the root report path, rather than copying its target.
-When a root `coverage.json` is already present, first determine whether it is a
-new report from the interrupted run. Preserve a valid new report; restore a
-marked backup only when no new report was produced. Then remove the corresponding
-stale lock and retry.
+marker. During ordinary automatic cleanup, the root `coverage.json` directory
+entry decides what happens to the backup: if the root entry is absent, the
+backup is restored; if any root entry exists, the backup is discarded. This
+also applies to an ordinary failed collection that left diagnostic output at
+the root, even when that output fails the coverage gate. If a run was
+interrupted, retain the marked parent and child locks and stop the parent and
+every child process that could write a report before recovery. Read each
+applicable `backup-path` marker and inspect the actual backup directory entry,
+including whether it is a regular file or symbolic link. The parent marker
+identifies the report from before the parent run; a child marker identifies the
+input immediately before nested collection. Choose the marker matching the
+rollback scope. A relative symlink may stop resolving in the backup directory
+because its target is now resolved from a different directory; restore the link
+entry itself to the root path.
+
+If the interrupted run left a new root report, check whether it is syntactically
+and structurally valid before restoring anything. Keep a valid parseable report,
+including one whose coverage is below threshold. If it is truncated or invalid,
+first save its diagnostic output elsewhere. Then move the root `coverage.json`
+directory entry itself to a location outside the report path, preserving the
+entry as-is: rename a regular file or directory, and move a symlink itself rather
+than its target. Confirm that the root path is absent (`! -e coverage.json` and
+`! -L coverage.json`) before restoring the selected marked backups, so restoring
+cannot collide with the invalid entry. If a marker names a backup entry that is
+missing, keep the locks, markers, root report, and other evidence intact; do not
+guess or substitute a different backup. After confirming all writers have
+stopped and preserving that evidence, remove only the corresponding stale locks
+and rerun collection to produce a fresh report. Parseability and report
+structure are separate from passing the project's coverage thresholds.
 
 The CI `coverage-files` job downloads the `coverage-reports` artifact produced
 by the `rust-ci` job and checks `artifacts/coverage/coverage.json` against the
