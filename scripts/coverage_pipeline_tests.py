@@ -471,6 +471,7 @@ class CoveragePipelineTests(unittest.TestCase):
             dirty_helper = subprocess.run(["bash", str(helper), "--check-locked"], cwd=self.root, env={**self.fixture_environment(), "RS_INFRA_SHARED_ROOT": str(REAL_TOOLS)}, capture_output=True, text=True)
             self.assertNotEqual(dirty_helper.returncode, 0)
             self.assertIn("dirty", dirty_helper.stderr)
+            self.assertIn("ordinary-untracked.txt", dirty_helper.stderr)
             (dependency / "ordinary-untracked.txt").unlink()
             ordinary = self.root / "ordinary-untracked.txt"
             ordinary.write_text("must remain visible", encoding="utf-8")
