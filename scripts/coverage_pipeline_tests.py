@@ -30,6 +30,7 @@ class CoveragePipelineTests(unittest.TestCase):
         (self.root / ".infra/coverage").mkdir(parents=True)
         (self.root / "scripts").mkdir()
         (self.root / "src").mkdir()
+        (self.root / ".infra/ci").mkdir(parents=True)
         (self.root / "src/app.rs").write_text("fn app() {}\n", encoding="utf-8")
         (self.root / "src/lib.rs").write_text("mod app;\n", encoding="utf-8")
         (self.root / "scripts/coverage-metric-overrides.json").write_text(
@@ -63,9 +64,7 @@ class CoveragePipelineTests(unittest.TestCase):
         (self.shared_root / ".infra/lib").mkdir(parents=True)
         (self.shared_root / ".infra/lib/coverage-report.sh").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
         (self.shared_root / ".infra/lib/coverage-report.sh").chmod(0o755)
-        (self.shared_root / ".infra/lib/cleanup-build-artifacts.sh").write_text(
-            "cleanup_build_artifacts() { :; }\n", encoding="utf-8"
-        )
+        (self.shared_root / ".infra/lib/cleanup-build-artifacts.sh").write_text("cleanup_build_artifacts() { :; }\n", encoding="utf-8")
         shutil.copy(ROOT / ".infra/bin/ci-check.sh", self.root / ".infra/bin/ci-check.sh")
         (self.root / "scripts/check-project-coverage.sh").chmod(0o755)
         (self.root / ".infra/bootstrap.sh").chmod(0o755)
@@ -73,13 +72,48 @@ class CoveragePipelineTests(unittest.TestCase):
         (self.root / ".infra/project-coverage-check.local.sh").chmod(0o755)
         self.log = self.root / "pipeline.log"
         self.write_config()
+        dependency = self.root.parent / f"{self.root.name}-locked-dependency"
+        dependency.mkdir()
+        self.addCleanup(shutil.rmtree, dependency)
+        subprocess.run([shutil.which("git") or "git", "init", "-b", "main", str(dependency)], check=True, capture_output=True)
+        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "config", "user.name", "Coverage Fixture"], check=True)
+        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "config", "user.email", "coverage@example.invalid"], check=True)
+        (dependency / "fixture.txt").write_text("locked dependency\n", encoding="utf-8")
+        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "add", "."], check=True)
+        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "commit", "-m", "fixture"], check=True, capture_output=True)
+        dependency_revision = subprocess.check_output([shutil.which("git") or "git", "-C", str(dependency), "rev-parse", "HEAD"], text=True).strip()
+        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "remote", "add", "origin", "https://github.com/qubit-ltd/coverage-fixture.git"], check=True)
+        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "update-ref", "refs/remotes/origin/main", dependency_revision], check=True)
+        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"], check=True)
+        (self.root / ".infra/ci/local-path-dependencies.tsv").write_text(
+            f"../{dependency.name}\thttps://github.com/qubit-ltd/coverage-fixture.git\t{dependency_revision}\n", encoding="utf-8"
+        )
+        shutil.copy(ROOT / ".gitignore", self.root / ".gitignore")
+        real_git = shutil.which("git")
+        assert real_git is not None
+        self.real_git = real_git
+        subprocess.run([real_git, "init", "-b", "main", str(self.root)], check=True, capture_output=True)
+        subprocess.run([real_git, "config", "user.name", "Coverage Fixture"], cwd=self.root, check=True)
+        subprocess.run([real_git, "config", "user.email", "coverage@example.invalid"], cwd=self.root, check=True)
+        remote = self.root.parent / f"{self.root.name}-origin.git"
+        subprocess.run([real_git, "init", "--bare", str(remote)], check=True, capture_output=True)
+        subprocess.run([real_git, "add", "-A"], cwd=self.root, check=True)
+        subprocess.run([real_git, "commit", "-m", "fixture"], cwd=self.root, check=True, capture_output=True)
+        subprocess.run([real_git, "remote", "add", "origin", str(remote)], cwd=self.root, check=True)
+        subprocess.run([real_git, "push", "-u", "origin", "main"], cwd=self.root, check=True, capture_output=True)
+        subprocess.run([real_git, "remote", "set-head", "origin", "main"], cwd=self.root, check=True, capture_output=True)
         self.write_script("manager", """
             #!/usr/bin/env bash
             set -euo pipefail
             [[ "$1" == latest ]]
             shift
             while [[ $# -gt 0 && "$1" != collect && "$1" != check ]]; do shift; done
-            if [[ "$1" == check ]]; then exit 0; fi
+            if [[ "$1" == check ]]; then
+                if [[ "${TEST_NESTED_COVERAGE:-0}" == 1 ]]; then
+                    TEST_NESTED_COVERAGE=0 bash "$TEST_NESTED_WRAPPER" --check-project-files
+                fi
+                exit 0
+            fi
             [[ "$1" == collect ]]
             shift
             if [[ -n "${TEST_ARGS:-}" ]]; then printf '%s\\n' "$@" > "$TEST_ARGS"; fi
@@ -125,6 +159,10 @@ class CoveragePipelineTests(unittest.TestCase):
                     {"filename": source_path, "summary": summary},
                 ]}]}, report)
         """)
+        subprocess.run([real_git, "add", "-A"], cwd=self.root, check=True)
+        subprocess.run([real_git, "commit", "-m", "coverage fixtures"], cwd=self.root, check=True, capture_output=True)
+        subprocess.run([real_git, "push", "origin", "main"], cwd=self.root, check=True, capture_output=True)
+        subprocess.run([real_git, "remote", "set-head", "origin", "main"], cwd=self.root, check=True, capture_output=True)
 
     def write_config(self) -> None:
         (self.root / ".infra/coverage/coverage.json").write_text(json.dumps({
@@ -306,8 +344,8 @@ class CoveragePipelineTests(unittest.TestCase):
             "TEST_SOURCE": str(self.root / "src/app.rs"),
             "RS_INFRA_SHARED_ROOT": str(self.shared_root),
             "RS_INFRA_TOOLS_BIN": str(self.root / "manager"),
-            "TEST_READY": str(self.root / "collector.ready"),
-            "TEST_RELEASE": str(self.root / "collector.release"),
+            "TEST_READY": str(self.root / "target/infra/collector.ready"),
+            "TEST_RELEASE": str(self.root / "target/infra/collector.release"),
             "TEST_ARGS": str(self.root / "collector.args"),
         })
         return subprocess.run(
@@ -319,16 +357,18 @@ class CoveragePipelineTests(unittest.TestCase):
             check=False,
         )
 
-    def run_ci_check(self) -> subprocess.CompletedProcess[str]:
+    def run_ci_check(self, *, mode: str = "success", nested_coverage: bool = False) -> subprocess.CompletedProcess[str]:
         environment = self.fixture_environment()
         environment.update({
-            "TEST_COVERAGE_MODE": "success",
+            "TEST_COVERAGE_MODE": mode,
             "TEST_LOG": str(self.log),
             "TEST_REPORT": str(self.root / "coverage.json"),
             "TEST_REPORT_WRITER": str(self.root / "write_report.py"),
             "TEST_SOURCE": str(self.root / "src/app.rs"),
             "RS_INFRA_SHARED_ROOT": str(self.shared_root),
             "RS_INFRA_TOOLS_BIN": str(self.root / "manager"),
+            "TEST_NESTED_COVERAGE": "1" if nested_coverage else "0",
+            "TEST_NESTED_WRAPPER": str(self.root / ".infra/bin/coverage.sh"),
         })
         return subprocess.run(["bash", str(self.root / ".infra/bin/ci-check.sh")], cwd=self.root, env=environment, capture_output=True, text=True, check=False)
 
@@ -348,6 +388,7 @@ class CoveragePipelineTests(unittest.TestCase):
         self.assertTrue((self.root / "coverage.json").is_file())
 
     def test_interruption_preserves_transaction_lock(self) -> None:
+        (self.root / "coverage.json").write_bytes(b"report before interruption\x00\n")
         environment = self.fixture_environment()
         environment.update({
             "TEST_COVERAGE_MODE": "low-block",
@@ -355,8 +396,8 @@ class CoveragePipelineTests(unittest.TestCase):
             "TEST_REPORT": str(self.root / "coverage.json"),
             "TEST_REPORT_WRITER": str(self.root / "write_report.py"),
             "TEST_SOURCE": str(self.root / "src/app.rs"),
-            "TEST_READY": str(self.root / "collector.ready"),
-            "TEST_RELEASE": str(self.root / "collector.release"),
+            "TEST_READY": str(self.root / "target/infra/collector.ready"),
+            "TEST_RELEASE": str(self.root / "target/infra/collector.release"),
             "RS_INFRA_SHARED_ROOT": str(self.shared_root),
             "RS_INFRA_TOOLS_BIN": str(self.root / "manager"),
         })
@@ -367,25 +408,28 @@ class CoveragePipelineTests(unittest.TestCase):
         )
         try:
             for _ in range(500):
-                if (self.root / "collector.ready").exists():
+                if (self.root / "target/infra/collector.ready").exists():
                     break
                 if process.poll() is not None:
                     self.fail(f"coverage process exited before barrier: {process.communicate()}")
                 import time
                 time.sleep(0.01)
-            self.assertTrue((self.root / "collector.ready").exists(), "collector did not reach its barrier")
+            self.assertTrue((self.root / "target/infra/collector.ready").exists(), "collector did not reach its barrier")
             os.killpg(process.pid, signal.SIGTERM)
             _, stderr = process.communicate(timeout=10)
             self.assertNotEqual(process.returncode, 0)
             self.assertIn("preserving coverage lock", stderr)
             self.assertTrue((self.root / "target/infra/coverage-run.lock").is_dir())
+            backup_path = Path((self.root / "target/infra/coverage-run.lock/backup-path").read_text(encoding="utf-8").strip())
+            self.assertEqual(backup_path.read_bytes(), b"report before interruption\x00\n")
         finally:
-            (self.root / "collector.release").touch()
+            (self.root / "target/infra/collector.release").touch()
             if process.poll() is None:
                 os.killpg(process.pid, signal.SIGKILL)
                 process.communicate(timeout=10)
 
     def test_competing_coverage_preserves_report_then_retry_uses_fresh_report(self) -> None:
+        (self.root / "coverage.json").write_text("stale report", encoding="utf-8")
         environment = self.fixture_environment()
         environment.update({
             "TEST_COVERAGE_MODE": "low-block",
@@ -393,8 +437,8 @@ class CoveragePipelineTests(unittest.TestCase):
             "TEST_REPORT": str(self.root / "coverage.json"),
             "TEST_REPORT_WRITER": str(self.root / "write_report.py"),
             "TEST_SOURCE": str(self.root / "src/app.rs"),
-            "TEST_READY": str(self.root / "collector.ready"),
-            "TEST_RELEASE": str(self.root / "collector.release"),
+            "TEST_READY": str(self.root / "target/infra/collector.ready"),
+            "TEST_RELEASE": str(self.root / "target/infra/collector.release"),
             "RS_INFRA_SHARED_ROOT": str(self.shared_root),
             "RS_INFRA_TOOLS_BIN": str(self.root / "manager"),
         })
@@ -404,20 +448,43 @@ class CoveragePipelineTests(unittest.TestCase):
         )
         try:
             for _ in range(500):
-                if (self.root / "collector.ready").exists():
+                if (self.root / "target/infra/collector.ready").exists():
                     break
                 if first.poll() is not None:
                     self.fail(f"first coverage process exited early: {first.communicate()}")
                 import time
                 time.sleep(0.01)
-            self.assertTrue((self.root / "collector.ready").exists(), "collector did not reach its barrier")
+            self.assertTrue((self.root / "target/infra/collector.ready").exists(), "collector did not reach its barrier")
+            backups = list(self.root.glob(".coverage-run.??????"))
+            self.assertEqual(len(backups), 1, "active run must keep one same-filesystem report backup")
+            backup = backups[0] / "coverage.json.before"
+            self.assertEqual(backup.read_text(encoding="utf-8"), "stale report")
+            ignored = subprocess.run([self.real_git, "check-ignore", "-q", str(backups[0])], cwd=self.root)
+            self.assertEqual(ignored.returncode, 0, "coverage backup directory must be ignored")
+            status = subprocess.run([self.real_git, "status", "--porcelain", "--untracked-files=all"], cwd=self.root, capture_output=True, text=True, check=True)
+            self.assertEqual(status.stdout, "", "backup must keep the real checkout clean")
+            helper = (REAL_TOOLS / ".infra/lib/prepare-local-path-dependencies.sh")
+            helper_result = subprocess.run(["bash", str(helper), "--check-locked"], cwd=self.root, env={**self.fixture_environment(), "RS_INFRA_SHARED_ROOT": str(REAL_TOOLS)}, capture_output=True, text=True)
+            self.assertEqual(helper_result.returncode, 0, helper_result.stdout + helper_result.stderr)
+            dependency = self.root.parent / f"{self.root.name}-locked-dependency"
+            (dependency / "ordinary-untracked.txt").write_text("must be rejected", encoding="utf-8")
+            dirty_helper = subprocess.run(["bash", str(helper), "--check-locked"], cwd=self.root, env={**self.fixture_environment(), "RS_INFRA_SHARED_ROOT": str(REAL_TOOLS)}, capture_output=True, text=True)
+            self.assertNotEqual(dirty_helper.returncode, 0)
+            self.assertIn("dirty", dirty_helper.stderr)
+            self.assertIn("ordinary-untracked.txt", dirty_helper.stderr)
+            (dependency / "ordinary-untracked.txt").unlink()
+            ordinary = self.root / "ordinary-untracked.txt"
+            ordinary.write_text("must remain visible", encoding="utf-8")
+            dirty = subprocess.run([self.real_git, "status", "--porcelain", "--untracked-files=all"], cwd=self.root, capture_output=True, text=True, check=True)
+            self.assertIn("ordinary-untracked.txt", dirty.stdout)
+            ordinary.unlink()
             report_before = (self.root / "coverage.json").read_bytes()
             competing = self.run_wrapper("success")
             self.assertNotEqual(competing.returncode, 0)
             self.assertIn("coverage is already running", competing.stderr)
             self.assertEqual((self.root / "coverage.json").read_bytes(), report_before)
             self.assertNotEqual(self.run_ci_check().returncode, 0)
-            (self.root / "collector.release").touch()
+            (self.root / "target/infra/collector.release").touch()
             first_stdout, first_stderr = first.communicate(timeout=10)
             self.assertNotEqual(first.returncode, 0, first_stdout)
             self.assertIn("functions=20.00%", first_stderr)
@@ -426,7 +493,7 @@ class CoveragePipelineTests(unittest.TestCase):
             summary = json.loads((self.root / "coverage.json").read_text(encoding="utf-8"))
             self.assertEqual(summary["data"][0]["files"][0]["summary"]["functions"]["percent"], 100)
         finally:
-            (self.root / "collector.release").touch()
+            (self.root / "target/infra/collector.release").touch()
             if first.poll() is None:
                 first.communicate(timeout=10)
 
@@ -436,6 +503,7 @@ class CoveragePipelineTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         report = json.loads((self.root / "coverage.json").read_text(encoding="utf-8"))
         self.assertEqual(report["data"][0]["files"][0]["summary"]["functions"]["percent"], 100)
+        self.assertEqual(list(self.root.glob(".coverage-run.??????")), [])
         self.assertEqual(self.log.read_text(encoding="utf-8").splitlines(), ["success"])
         self.assertEqual((self.root / "collector.args").read_text(encoding="utf-8").splitlines(), ["--fixture-option", "kept"])
         self.assertIn("checked 1 production coverage files", result.stdout)
@@ -462,6 +530,16 @@ class CoveragePipelineTests(unittest.TestCase):
         self.assertEqual(result.returncode, 23, result.stderr)
         self.assertEqual((self.root / "coverage.json").read_text(encoding="utf-8"), stale)
         self.assertEqual(self.log.read_text(encoding="utf-8").splitlines(), ["failure"])
+
+    def test_parent_ci_nested_missing_report_restores_old_report_and_fails(self) -> None:
+        original = b"old report for nested transaction\x00\n"
+        (self.root / "coverage.json").write_bytes(original)
+        result = self.run_ci_check(mode="missing", nested_coverage=True)
+        self.assertNotEqual(result.returncode, 0, self.log.read_text() + result.stdout + result.stderr)
+        self.assertIn("coverage report was not generated", result.stderr)
+        self.assertEqual((self.root / "coverage.json").read_bytes(), original)
+        self.assertEqual(list(self.root.glob(".coverage-run.??????")), [])
+        self.assertFalse((self.root / "target/infra/coverage-run.lock").exists())
 
     def test_missing_report_fails_even_when_old_report_is_restored(self) -> None:
         (self.root / "coverage.json").write_text("stale report", encoding="utf-8")
