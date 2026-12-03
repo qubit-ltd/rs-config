@@ -943,11 +943,7 @@ fn test_root_and_section_validate_all_candidate_keys_before_lookup() {
         Some(["absent".to_owned(), "also.absent".to_owned()].as_slice())
     );
 
-    fn assert_exhausted_candidates(
-        reader: &impl ConfigReader,
-        keys: [&str; 2],
-        expected_paths: [&str; 2],
-    ) {
+    fn assert_exhausted_candidates(reader: &impl ConfigReader, keys: [&str; 2], expected_paths: [&str; 2]) {
         assert_eq!(reader.get_optional_any::<i32>(keys).unwrap(), None);
         assert_eq!(reader.get_any_or::<i32>(keys, 99).unwrap(), 99);
         let error = reader.get_any::<i32>(keys).unwrap_err();
@@ -1246,7 +1242,10 @@ fn test_empty_stored_vector_can_be_defaultable_for_custom_conversion() {
     config.set("empty", Vec::<i32>::new()).unwrap();
 
     assert_eq!(config.get_optional::<NonEmptyInts>("empty").unwrap(), None);
-    assert_eq!(config.get_or("empty", NonEmptyInts(vec![7])).unwrap(), NonEmptyInts(vec![7]));
+    assert_eq!(
+        config.get_or("empty", NonEmptyInts(vec![7])).unwrap(),
+        NonEmptyInts(vec![7])
+    );
 }
 
 #[test]
