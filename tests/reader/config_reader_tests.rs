@@ -891,6 +891,46 @@ mod test_config_reader_alias_reads {
     }
 }
 
+fn assert_candidate_group_is_validated_before_lookup(reader: &impl ConfigReader) {
+    let valid_names = ["preferred", "fallback"];
+    assert_eq!(reader.get_any::<i32>(valid_names).unwrap(), 17);
+    assert_eq!(reader.get_any_interpolated::<i32>(valid_names).unwrap(), 17);
+    assert_eq!(reader.get_optional_any::<i32>(valid_names).unwrap(), Some(17));
+    assert_eq!(reader.get_optional_any_interpolated::<i32>(valid_names).unwrap(), Some(17));
+    assert_eq!(reader.get_any_or::<i32>(valid_names, 99).unwrap(), 17);
+    assert_eq!(reader.get_any_interpolated_or::<i32>(valid_names, 99).unwrap(), 17);
+
+    let invalid_names = ["preferred", "invalid..fallback"];
+    for error in [
+        reader.get_any::<i32>(invalid_names).unwrap_err(),
+        reader.get_any_interpolated::<i32>(invalid_names).unwrap_err(),
+        reader.get_optional_any::<i32>(invalid_names).unwrap_err(),
+        reader.get_optional_any_interpolated::<i32>(invalid_names).unwrap_err(),
+        reader.get_any_or::<i32>(invalid_names, 99).unwrap_err(),
+        reader
+            .get_any_interpolated_or::<i32>(invalid_names, 99)
+            .unwrap_err(),
+    ] {
+        assert!(matches!(
+            error,
+            ConfigError::InvalidKey { ref key, .. } if key == "invalid..fallback"
+        ));
+    }
+}
+
+#[test]
+fn test_root_and_section_validate_all_candidate_keys_before_lookup() {
+    let mut config = Config::new();
+    config.set("preferred", "17").unwrap();
+    config.set("fallback", "23").unwrap();
+    config.set("service.preferred", "17").unwrap();
+    config.set("service.fallback", "23").unwrap();
+
+    assert_candidate_group_is_validated_before_lookup(&config);
+    let section = config.section("service").unwrap();
+    assert_candidate_group_is_validated_before_lookup(&section);
+}
+
 #[test]
 fn test_read_with_policy_applies_to_list_aliases() {
     let mut config = Config::builder()

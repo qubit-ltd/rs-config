@@ -91,6 +91,16 @@ loads children in insertion order and merges each completed child layer into its
 own layer. Later values override earlier values unless an existing property is
 final. Loading and merging are transactional at the public boundary: an error
 does not expose a partial source layer or partially mutate the caller's target.
+Each nested composite keeps its local limits while all enclosing scopes accrue
+charges for that composite and its descendants. Adding a nesting layer cannot
+reset an ancestor's cumulative budgets. Every child is loaded completely before
+its layer is merged: an earlier internal final conflict stops later children,
+while a parse error in a later child can surface before a final conflict with
+the caller's target is checked. Flattening is safe only when the shallower
+layout preserves required source order, merge boundaries, and final checks.
+`test_flattened_composite_preserves_cumulative_byte_budget_and_merge_boundary`
+shows two three-byte leaves rejected by an inner limit of 3 but accepted by an
+outer limit of 6 after flattening.
 TOML and YAML admit parser-token and parser-depth work before constructing the
 backend AST, then retain the existing node, assignment, and semantic output-depth
 checks during flattening. Parser depth is per input and separate from the

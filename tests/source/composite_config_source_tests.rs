@@ -77,6 +77,46 @@ fn test_composite_label_propagates_to_nested_budget_attribution() {
 }
 
 #[test]
+fn test_flattened_composite_preserves_cumulative_byte_budget_and_merge_boundary() {
+    let leaf_a = PropertiesConfigSource::builder().content("a=1").build();
+    let leaf_b = PropertiesConfigSource::builder().content("b=2").build();
+    let inner = CompositeConfigSource::builder()
+        .label("inner")
+        .limits(SourceLimits::builder().max_input_bytes(3).build())
+        .add_source(leaf_a.clone())
+        .add_source(leaf_b.clone())
+        .build();
+    let outer = CompositeConfigSource::builder()
+        .label("outer")
+        .limits(SourceLimits::builder().max_input_bytes(6).build())
+        .add_source(inner)
+        .build();
+
+    let error = outer
+        .load()
+        .expect_err("inner cumulative budget must reject the second leaf");
+    assert_eq!(error.kind(), ConfigErrorKind::SourceLimitExceeded);
+    assert_eq!(error.source_budget_id(), Some("inner"));
+    assert_eq!(
+        *error.budget_error().unwrap().resource(),
+        SourceLimitKind::InputBytes
+    );
+
+    // Flattening removes the inner limit boundary while the outer budget still admits both leaves.
+    let flattened = CompositeConfigSource::builder()
+        .label("outer")
+        .limits(SourceLimits::builder().max_input_bytes(6).build())
+        .add_source(leaf_a)
+        .add_source(leaf_b)
+        .build();
+    let config = flattened
+        .load()
+        .expect("the outer cumulative budget admits six bytes");
+    assert_eq!(config.get::<u16>("a").unwrap(), 1);
+    assert_eq!(config.get::<u16>("b").unwrap(), 2);
+}
+
+#[test]
 fn test_nested_composite_preserves_leaf_parse_location_and_label() {
     let leaf = PropertiesConfigSource::builder()
         .label("broken-leaf")
@@ -873,4 +913,45 @@ mod test_composite_config_source {
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         assert_eq!(target, before);
     }
+}
+
+#[test]
+fn test_later_source_parse_error_precedes_target_final_conflict() {
+    let mut target = Config::new();
+    target.set("locked", "old").unwrap();
+    target.set_final("locked", true).unwrap();
+    let before = target.clone();
+
+    let conflict_only = CompositeConfigSource::builder()
+        .add_source(PropertiesConfigSource::from_content("locked=2\n"))
+        .build();
+    let conflict = target
+        .merge_properties_from_source(&conflict_only)
+        .expect_err("a completed source must still conflict with the final target property");
+    assert!(
+        matches!(conflict, ConfigError::SourcePropertyIsFinal { ref key, .. } if key == "locked")
+    );
+
+    let conflict_then_parse_error = CompositeConfigSource::builder()
+        .add_source(PropertiesConfigSource::from_content("locked=2\n"))
+        .add_source(PropertiesConfigSource::from_content("invalid..key=value\n"))
+        .build();
+    let error = target
+        .merge_properties_from_source(&conflict_then_parse_error)
+        .expect_err("the full source load must finish before merging into the final target");
+    assert!(matches!(error, ConfigError::SourceParseError { .. }));
+    assert_eq!(error.path(), Some("invalid..key"));
+    assert_eq!(target, before);
+
+    let internal_conflict_then_parse_error = CompositeConfigSource::builder()
+        .add_source(FinalSource)
+        .add_source(PropertiesConfigSource::from_content("locked=2\n"))
+        .add_source(PropertiesConfigSource::from_content("invalid..key=value\n"))
+        .build();
+    let error = internal_conflict_then_parse_error
+        .load()
+        .expect_err("an earlier internal merge conflict must stop later children");
+    assert!(
+        matches!(error, ConfigError::SourcePropertyIsFinal { ref key, .. } if key == "locked")
+    );
 }

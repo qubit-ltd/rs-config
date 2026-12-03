@@ -590,6 +590,57 @@ fn test_get_optional_any_interpolated_and_or_handle_missing_values() {
 }
 
 #[test]
+fn test_interpolated_candidate_apis_validate_unselected_keys_first() {
+    fn check(reader: &impl ConfigReader) {
+        let names = ["preferred", "fallback"];
+        assert_eq!(
+            reader.get_any_interpolated::<String>(names).unwrap(),
+            "chosen"
+        );
+        assert_eq!(
+            reader
+                .get_optional_any_interpolated::<String>(names)
+                .unwrap(),
+            Some("chosen".to_owned())
+        );
+        assert_eq!(
+            reader
+                .get_any_interpolated_or::<String>(names, "default")
+                .unwrap(),
+            "chosen"
+        );
+
+        let invalid_names = ["preferred", "invalid..fallback"];
+        let errors = [
+            reader.get_any_interpolated::<String>(invalid_names).unwrap_err(),
+            reader
+                .get_optional_any_interpolated::<String>(invalid_names)
+                .unwrap_err(),
+            reader
+                .get_any_interpolated_or::<String>(invalid_names, "default")
+                .unwrap_err(),
+        ];
+        for error in errors {
+            assert!(matches!(
+                error,
+                ConfigError::InvalidKey { ref key, .. } if key == "invalid..fallback"
+            ));
+        }
+    }
+
+    let mut config = Config::new();
+    config.set("base", "chosen").unwrap();
+    config.set("preferred", "${base}").unwrap();
+    config.set("fallback", "later").unwrap();
+    config.set("service.base", "chosen").unwrap();
+    config.set("service.preferred", "${service.base}").unwrap();
+    config.set("service.fallback", "later").unwrap();
+
+    check(&config);
+    check(&config.section("service").unwrap());
+}
+
+#[test]
 fn test_deserialize_is_raw_and_deserialize_interpolated_is_explicit() {
     let mut config = Config::new();
     config.set("host", "localhost").expect("set host");

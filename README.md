@@ -265,7 +265,11 @@ this executor guard. Flatten deeper compositions. This protects built-in composi
 custom recursion remains the custom source's responsibility. TOML and YAML apply parser admission checks before AST construction; YAML
 rejects anchor and alias tokens. `.env` loading preserves variable placeholders literally, final
 properties cannot be overridden, and library-managed loading calls `load_into`. Source limits do
-not promise a strict RSS or CPU ceiling. See the [source loading guide](doc/user_guide.md#load-and-merge-sources),
+not promise a strict RSS or CPU ceiling. Nested scopes keep local limits and accumulate charges in
+every ancestor; splitting sources cannot reset an outer budget. Flatten only when the shallower
+layout preserves source order, merge boundaries, and final checks. A later child parse error can
+surface before a conflict with a final property in the caller's target because the composite loads
+before the public merge. See the [source loading guide](doc/user_guide.md#load-and-merge-sources),
 [source limit guide](doc/user_guide.md#configure-source-limits), and [design details](doc/design.md#source-pipeline).
 
 It does not silently interpolate values during ordinary reads, expand process-environment placeholders while loading `.env` files, use defaults to hide a present but invalid value, permit third-party `ConfigReader` implementations, or support `dyn ConfigReader`: the trait is sealed and its generic methods make it non-object-safe. Detailed path rules, source failure behavior, structured deserialization, custom conversion, and troubleshooting are covered in the user guide; current component boundaries and compatibility commitments are recorded in the design document.

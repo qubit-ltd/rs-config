@@ -349,7 +349,15 @@ The important missing-value rules are:
 - an explicit empty collection is present, so `get_optional_list` returns `Some(Vec::new())`;
 - a present value that cannot be converted returns an error immediately.
 
-For candidate names, use `get_any`, `get_optional_any`, or `get_any_or`. They inspect names in the supplied order and stop at the first value that is not effectively missing.
+For candidate names, use `get_any`, `get_optional_any`, or `get_any_or` and their
+interpolated variants. The reader first validates every supplied key in input
+order, then looks up values in priority order. Therefore
+`get_any(["preferred", "invalid..fallback"])` returns `ConfigError::InvalidKey`
+even when `preferred` exists. A legal later key is checked only after a valid
+preferred key is absent or effectively missing. Once a value is selected, its
+conversion or interpolation error is returned immediately; it does not advance
+to a later key or get hidden by a default. See [`ConfigNames`](../src/key/config_names.rs)
+and the [`ConfigError` reference](https://docs.rs/qubit-config/latest/qubit_config/enum.ConfigError.html).
 
 ### Use read-only readers and sections
 
@@ -515,7 +523,12 @@ The fixed 256-edge composite-depth guard is a separate case:
 `source_id()` identifies the child that was not entered, and
 `source_budget_id()` carries the root label to help locate the execution tree.
 This root label is diagnostic context, not an adjustable budget threshold. Flatten a deeper composition while preserving
-source order and merge rules.
+source order, merge boundaries, and final-property checks. Every nested scope
+keeps its local limits, and each enclosing scope accumulates charges for the
+nested composite and all descendants. Splitting a source therefore cannot
+reset an ancestor's cumulative budget. Each child is fully loaded before its
+layer is merged, so a later child parse error can surface before a conflict
+with a final property in the caller's target is checked.
 
 The properties parser follows the Java properties escape dialect. It decodes
 `\t`, `\n`, `\r`, `\f`, escaped separators and spaces, valid `\uXXXX` UTF-16
@@ -1211,6 +1224,12 @@ disabled. Flatten deeper compositions to preserve source order, override rules,
 and final-property checks. The guard does not cover custom sources that recurse
 on their own or guarantee safe destruction for arbitrary custom source trees.
 Keep conservative finite source-count limits as well.
+Flatten only when the shallower layout preserves needed merge boundaries. For
+example, two three-byte leaves (`a=1` and `b=2`) exceed an inner three-byte
+budget even when the outer budget is six bytes; removing that inner scope lets
+the same leaves fit the outer budget. The failure must still be attributed to
+`inner`. The public regression `test_flattened_composite_preserves_cumulative_byte_budget_and_merge_boundary`
+demonstrates both layouts.
 The [composite resource probe record](composite-resource-probe-20261106T065653653Z-81411945.md)
 describes the measured environment and its limits.
 `max_parser_tokens` counts returned scanner/lexer tokens, including stream or
@@ -1415,14 +1434,22 @@ including a custom source using `SourceLoadContext::consume_sources`. The fixed
 depth guard reports the child that was not entered and uses the root label as
 `source_budget_id()` to locate the execution tree; that label is not an
 adjustable threshold. Flatten deeper compositions to preserve source order,
-overrides, and final-property checks. Splitting a source may help with a
-child-local cumulative limit only if every enclosing composite still admits
+merge boundaries, overrides, and final-property checks. Splitting a source may
+help with a child-local cumulative limit only if every enclosing composite still admits
 the total input. It does not reset ancestor budgets or solve every resource
 dimension. For an aggregate limit, reduce the total input or adjust that
 composite's corresponding limit after evaluating the input boundary. Splitting
 also increases the number of child sources. For example, two sources of 4
 UTF-8 bytes each still exceed a composite input-byte limit of 6 bytes: the
-aggregate charge is 8 bytes regardless of the split.
+aggregate charge is 8 bytes regardless of the split. The same cumulative
+accounting applies when adding an inner composite: two three-byte leaves fail
+an inner three-byte budget while an outer six-byte budget accepts their total
+after flattening; source-count limits likewise charge every descendant in each
+ancestor scope. Keep the inner boundary only when its local limit or merge
+behavior is required. Source loading completes before a composite is merged
+into the caller's target, so a later parse error during loading takes
+precedence over a final-property conflict at that outer merge. Within the
+composite, an earlier final conflict stops processing later children.
 
 ### A merge changed nothing
 

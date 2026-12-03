@@ -10,11 +10,15 @@
 
 /// Provides borrowed access to a candidate configuration key list.
 ///
-/// Candidate order is preserved by this adapter. Lookup APIs return the first
-/// candidate that is not effectively missing under the active read policy.
-/// Conversion errors stop the search; a concrete empty collection is present.
-/// See [`ConfigReader::get_any`](crate::ConfigReader::get_any) for lookup
-/// semantics.
+/// Candidate order is preserved by this adapter. Lookup APIs validate every
+/// candidate key in input order before looking up any value, then return the
+/// first candidate that is not effectively missing under the active read
+/// policy. Thus, an invalid later candidate returns
+/// [`ConfigError::InvalidKey`](crate::ConfigError::InvalidKey) even when an
+/// earlier candidate has a value. Once a key is selected, conversion or
+/// interpolation errors stop the search; a concrete empty collection is
+/// present. See [`ConfigReader::get_any`](crate::ConfigReader::get_any) for
+/// lookup semantics.
 ///
 /// # Examples
 ///
