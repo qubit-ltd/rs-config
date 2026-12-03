@@ -237,10 +237,13 @@ impl Config {
     /// Gets the value from the first candidate not effectively missing under
     /// the active read policy.
     ///
-    /// A concrete empty collection is present and stops the candidate search.
-    /// A defaultable `ValueMissing` from conversion skips to the next
-    /// candidate. Other conversion errors and interpolation errors stop the
-    /// search.
+    /// Every candidate key is validated before lookup. Absent, unset, and
+    /// policy-missing values are skipped; present values, including empty
+    /// collections, are passed to the target conversion. A successful
+    /// conversion selects that candidate. A defaultable `ValueMissing` from a
+    /// custom conversion skips to the next candidate; other conversion errors
+    /// stop the search. Built-in collection element missing errors are
+    /// non-defaultable.
     ///
     /// # Type Parameters
     ///
@@ -262,9 +265,10 @@ impl Config {
     /// before lookup, including candidates that would not otherwise be read.
     /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
     /// A defaultable `ValueMissing` from a custom conversion is treated as
-    /// missing and advances to the next candidate. Other conversion errors
-    /// and non-defaultable collection-item missing errors stop. If all valid
-    /// candidates are missing, the error's
+    /// missing and advances to the next candidate. Other conversion and
+    /// non-defaultable collection-item missing errors stop. If all valid
+    /// candidates are absent, policy-missing, or defaultably missing after
+    /// conversion, the error's
     /// `candidate_paths()` contains root-relative paths in lookup order; an
     /// `InvalidKey` instead reports the original invalid key through `path()`
     /// and has no candidate paths.
@@ -278,10 +282,13 @@ impl Config {
     /// Gets the value from the first candidate not effectively missing under
     /// the active read policy, then interpolates and converts it.
     ///
-    /// A concrete empty collection is present and stops the candidate search.
-    /// A defaultable `ValueMissing` from a custom conversion is treated as
-    /// missing and advances to the next candidate. Other conversion errors
-    /// and interpolation errors stop the search.
+    /// Every candidate key is validated before lookup. Absent, unset, and
+    /// policy-missing values are skipped; present values, including empty
+    /// collections, are passed to the target conversion. A successful
+    /// conversion selects that candidate. A defaultable `ValueMissing` from a
+    /// custom conversion skips to the next candidate; other conversion and
+    /// interpolation errors stop the search. Built-in collection element
+    /// missing errors are non-defaultable.
     ///
     /// # Type Parameters
     ///
@@ -390,8 +397,8 @@ impl Config {
     /// # Parameters
     ///
     /// * `names` - Candidate keys checked in priority order.
-    /// * `default` - Fallback used only when every key is absent or effectively
-    ///   missing.
+    /// * `default` - Fallback used when every candidate is absent, unset,
+    ///   policy-missing, or defaultably missing after custom conversion.
     ///
     /// # Returns
     ///
