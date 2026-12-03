@@ -779,24 +779,28 @@ class CoveragePipelineTests(unittest.TestCase):
     def test_empty_parent_pid_write_failure_rolls_back_lock_and_preserves_report(self) -> None:
         original = b"report before empty pid write\x00\n"
         (self.root / "coverage.json").write_bytes(original)
-        fake_bin = self.root / "fake-bin"
-        fake_bin.mkdir()
-        marker = self.root / "pid-directory-injected.once"
-        real_mkdir = shutil.which("mkdir")
-        assert real_mkdir is not None
-        self.write_script("fake-bin/mkdir", f"""
-            #!/usr/bin/env bash
-            set -euo pipefail
-            target=${{!#}}
-            '{real_mkdir}' "$@"
-            if [[ "$target" == *'/target/infra/coverage-run.lock' && ! -e '{marker}' ]]; then
-                : > '{marker}'
-                '{real_mkdir}' "$target/pid"
-            fi
+        pid_path = self.root / "target/infra/coverage-run.lock/pid"
+        failure_marker = self.root / "pid-write-failed.once"
+        observed_empty_pid = self.root / "empty-pid-observed"
+        self.write_script("pid-write-hook.bash", r"""
+            printf() {
+                local expected=${TEST_PID_FILE:-}
+                if [[ -n "$expected" && $# -eq 2 && "$1" == '%s\n' && "$2" == "$$" &&
+                    ! -e "${TEST_PID_FAILURE_MARKER:-}" &&
+                    -f "$expected" && ! -L "$expected" && ! -s "$expected" ]]; then
+                    builtin printf '%s\n' "$expected" > "$TEST_PID_HOOK_OBSERVED"
+                    : > "$TEST_PID_FAILURE_MARKER"
+                    return 1
+                fi
+                builtin printf "$@"
+            }
         """)
         environment = self.fixture_environment()
         environment.update({
-            "PATH": f"{fake_bin}{os.pathsep}{environment['PATH']}",
+            "BASH_ENV": str(self.root / "pid-write-hook.bash"),
+            "TEST_PID_FILE": str(pid_path),
+            "TEST_PID_FAILURE_MARKER": str(failure_marker),
+            "TEST_PID_HOOK_OBSERVED": str(observed_empty_pid),
             "TEST_COVERAGE_MODE": "success",
             "TEST_LOG": str(self.log),
             "TEST_REPORT": str(self.root / "coverage.json"),
@@ -812,6 +816,8 @@ class CoveragePipelineTests(unittest.TestCase):
         )
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn("unable to write coverage lock owner", failed.stderr)
+        self.assertTrue(failure_marker.is_file())
+        self.assertEqual(observed_empty_pid.read_text(encoding="utf-8").strip(), str(pid_path))
         self.assertEqual((self.root / "coverage.json").read_bytes(), original)
         self.assertFalse((self.root / "target/infra/coverage-run.lock").exists())
 
