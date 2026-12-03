@@ -421,14 +421,21 @@ class CoveragePipelineTests(unittest.TestCase):
 
             prepare_root = self.temporary_root / "prepare-external-git-settings"
             prepare_root.mkdir()
-            prepare_env, _ = self.make_prepare_fixture(prepare_root)
+            prepare_env, revisions = self.make_prepare_fixture(prepare_root)
             project = Path(prepare_env["RS_INFRA_PROJECT_ROOT"])
             prepare = project / ".infra/bin/prepare-local-path-dependencies.sh"
             result = subprocess.run(["bash", str(prepare)], cwd=project, env=prepare_env, capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            for checkout in (prepare_root / "deps").iterdir():
+            for name in revisions:
+                checkout = prepare_root / "deps" / name
                 head = subprocess.check_output([git, "-C", str(checkout), "rev-parse", "HEAD"], env=prepare_env, text=True).strip()
                 self.assertEqual(len(head), 40)
+                committed = subprocess.check_output([git, "-C", str(checkout), "ls-tree", "-r", "--name-only", "HEAD"], env=prepare_env, text=True).splitlines()
+                if name == "rs-infra-tools":
+                    self.assertIn("Cargo.toml", committed)
+                    self.assertIn(".infra/lib/cleanup-build-artifacts.sh", committed)
+                else:
+                    self.assertIn("fixture.txt", committed)
                 self.assertFalse((checkout / ".git/info/exclude").exists())
                 self.assertEqual(subprocess.run([git, "-C", str(checkout), "config", "--local", "--get", "core.worktree"], env=prepare_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode, 1)
 
