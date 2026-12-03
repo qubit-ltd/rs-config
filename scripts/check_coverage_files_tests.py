@@ -7,6 +7,7 @@ from __future__ import annotations
 import importlib.util
 import hashlib
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -85,6 +86,68 @@ class CoverageFileCheckerTests(unittest.TestCase):
         return self.checker.check_coverage_files(
             self.root, coverage_path, config_path, metric_overrides_path=override_path
         )
+
+    def run_cli(self, config: dict, report: dict, overrides: dict | None = None):
+        config_path = self.root / "cli-policy.json"
+        report_path = self.root / "cli-report.json"
+        overrides_path = self.root / "cli-overrides.json"
+        config_path.write_text(json.dumps(config), encoding="utf-8")
+        report_path.write_text(json.dumps(report), encoding="utf-8")
+        overrides_path.write_text(json.dumps(overrides or {"version": 1, "files": {}}), encoding="utf-8")
+        return subprocess.run(
+            [sys.executable, "-B", str(SCRIPT), str(report_path), "--config", str(config_path),
+             "--metric-overrides", str(overrides_path)],
+            capture_output=True, text=True, check=False,
+        )
+
+    def cli_policy(self, thresholds: dict | None = None, exemptions: list[str] | None = None) -> dict:
+        return {
+            "scope": "package", "source_dirs": {"qubit-config": ["src"]},
+            "thresholds": thresholds or {"functions": 95, "lines": 90, "regions": 85},
+            "threshold_exempt_files": {"qubit-config": exemptions or []},
+        }
+
+    def cli_report(self, percent: int | float, target: str = "src/config.rs") -> dict:
+        root = SCRIPT.parent.parent
+        sources = self.checker.selected_sources(root, {"qubit-config": ["src"]})
+        files = []
+        for source in sorted(sources):
+            file_summary = {name: {"covered": 100, "count": 100, "percent": 100}
+                            for name in ("functions", "lines", "regions")}
+            if source == target:
+                file_summary["functions"]["percent"] = percent
+            files.append({"filename": str(root / source), "summary": file_summary})
+        return {"data": [{"files": files}]}
+
+    def assert_cli_input_error(self, completed, context: str) -> None:
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertIn(context, completed.stderr)
+        self.assertNotIn("Traceback", completed.stderr)
+
+    def test_cli_invalid_threshold_is_a_contextual_input_error(self) -> None:
+        completed = self.run_cli(self.cli_policy({"functions": 95, "lines": "invalid", "regions": 85}),
+                                 self.cli_report(100))
+        self.assert_cli_input_error(completed, "lines' threshold")
+
+    def test_cli_oversized_report_percent_is_a_contextual_input_error(self) -> None:
+        completed = self.run_cli(self.cli_policy(), self.cli_report(10**310))
+        self.assert_cli_input_error(completed, "src/config.rs: invalid functions coverage summary")
+
+    def test_cli_oversized_sidecar_percent_is_a_contextual_input_error(self) -> None:
+        source = "src/config.rs"
+        source_hash = hashlib.sha256((SCRIPT.parent.parent / source).read_bytes()).hexdigest()
+        entry = {
+            "minimums": {}, "reason": "fixture",
+            "evidence": {"generated_at": "fixture", "cargo_llvm_cov": "fixture",
+                         "rust_llvm": "fixture", "command": "fixture", "source_baseline": "fixture",
+                         "source_sha256": source_hash,
+                         "metrics": {name: {"covered": 100, "count": 100, "percent": 100}
+                                     for name in ("functions", "lines", "regions")}},
+        }
+        entry["evidence"]["metrics"]["functions"]["percent"] = 10**310
+        overrides = {"version": 1, "files": {source: entry}}
+        completed = self.run_cli(self.cli_policy(exemptions=[source]), self.cli_report(100, source), overrides)
+        self.assert_cli_input_error(completed, "src/config.rs: invalid functions evidence")
 
     def override(self, minimums: dict[str, float]) -> dict:
         return {
