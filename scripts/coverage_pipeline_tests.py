@@ -18,7 +18,22 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
-REAL_TOOLS = (ROOT / "../../rust-infra/rs-infra-tools").resolve()
+
+
+def real_tools_helper(relative_path: str) -> Path:
+    """Resolve one shared helper from bootstrap's declared tools checkout."""
+    declared_root = os.environ.get("RS_INFRA_SHARED_ROOT", "")
+    actual_root = Path(declared_root).expanduser() if declared_root else None
+    helper = actual_root / relative_path if actual_root is not None else None
+    if helper is None or not helper.is_file():
+        actual = str(actual_root.resolve() if actual_root is not None else "<unset>")
+        missing = str(helper if helper is not None else Path("$RS_INFRA_SHARED_ROOT") / relative_path)
+        raise RuntimeError(
+            f"invalid RS_INFRA_SHARED_ROOT: actual path {actual}; missing helper {missing}. "
+            "For direct execution, set RS_INFRA_SHARED_ROOT to the rs-infra-tools root, e.g. "
+            "RS_INFRA_SHARED_ROOT=<that root> python3 -B scripts/coverage_pipeline_tests.py"
+        )
+    return helper.resolve()
 
 
 class CoveragePipelineTests(unittest.TestCase):
@@ -191,6 +206,24 @@ class CoveragePipelineTests(unittest.TestCase):
         environment["RS_INFRA_PROJECT_ROOT"] = str(self.root)
         return environment
 
+    def test_real_helper_source_uses_bootstrap_root_and_reports_invalid_declaration(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="coverage-helper-source-") as directory:
+            selected_root = Path(directory) / "declared-tools"
+            helper = selected_root / ".infra/lib/prepare-local-path-dependencies.sh"
+            helper.parent.mkdir(parents=True)
+            helper.write_text("#!/usr/bin/env bash\n", encoding="utf-8")
+            with patch.dict(os.environ, {"RS_INFRA_SHARED_ROOT": str(selected_root)}, clear=False):
+                self.assertEqual(real_tools_helper(".infra/lib/prepare-local-path-dependencies.sh"), helper.resolve())
+
+            invalid_root = Path(directory) / "invalid-tools"
+            with patch.dict(os.environ, {"RS_INFRA_SHARED_ROOT": str(invalid_root)}, clear=False):
+                with self.assertRaisesRegex(RuntimeError, "invalid RS_INFRA_SHARED_ROOT") as error:
+                    real_tools_helper(".infra/lib/prepare-local-path-dependencies.sh")
+            diagnostic = str(error.exception)
+            self.assertIn(str(invalid_root), diagnostic)
+            self.assertIn(str(invalid_root / ".infra/lib/prepare-local-path-dependencies.sh"), diagnostic)
+            self.assertIn("RS_INFRA_SHARED_ROOT=<that root> python3 -B scripts/coverage_pipeline_tests.py", diagnostic)
+
     @staticmethod
     def isolated_git_environment(root: Path) -> dict[str, str]:
         # Git exports repository-local variables to hooks and child processes.
@@ -303,7 +336,7 @@ class CoveragePipelineTests(unittest.TestCase):
             if name == "rs-infra-tools":
                 (work / ".infra/lib").mkdir(parents=True)
                 for helper in ("cleanup-build-artifacts.sh", "network-retry.sh", "prepare-local-path-dependencies.sh"):
-                    shutil.copy(REAL_TOOLS / ".infra/lib" / helper, work / ".infra/lib" / helper)
+                    shutil.copy(real_tools_helper(f".infra/lib/{helper}"), work / ".infra/lib" / helper)
                 (work / "Cargo.toml").write_text("[workspace]\nmembers = []\n", encoding="utf-8")
             else:
                 (work / "fixture.txt").write_text(name, encoding="utf-8")
@@ -482,8 +515,8 @@ class CoveragePipelineTests(unittest.TestCase):
         legacy = root / "legacy-manager"
         (legacy / ".infra/lib").mkdir(parents=True)
         for helper_name in ("cleanup-build-artifacts.sh", "network-retry.sh"):
-            shutil.copy(REAL_TOOLS / ".infra/lib" / helper_name, legacy / ".infra/lib" / helper_name)
-        real_prepare_helper = REAL_TOOLS / ".infra/lib/prepare-local-path-dependencies.sh"
+            shutil.copy(real_tools_helper(f".infra/lib/{helper_name}"), legacy / ".infra/lib" / helper_name)
+        real_prepare_helper = real_tools_helper(".infra/lib/prepare-local-path-dependencies.sh")
         helper_copy = legacy / ".infra/lib/prepare-local-path-dependencies.sh"
         helper_copy.write_text(
             '#!/usr/bin/env bash\nprintf "used\\n" >> "$OLD_HELPER_LOG"\n'
@@ -668,12 +701,13 @@ class CoveragePipelineTests(unittest.TestCase):
             self.assertEqual(ignored.returncode, 0, "coverage backup directory must be ignored")
             status = subprocess.run([self.real_git, "status", "--porcelain", "--untracked-files=all"], cwd=self.root, env=self.fixture_environment(), capture_output=True, text=True, check=True)
             self.assertEqual(status.stdout, "", "backup must keep the real checkout clean")
-            helper = (REAL_TOOLS / ".infra/lib/prepare-local-path-dependencies.sh")
-            helper_result = subprocess.run(["bash", str(helper), "--check-locked"], cwd=self.root, env={**self.fixture_environment(), "RS_INFRA_SHARED_ROOT": str(REAL_TOOLS)}, capture_output=True, text=True)
+            helper = real_tools_helper(".infra/lib/prepare-local-path-dependencies.sh")
+            helper_environment = {**self.fixture_environment(), "RS_INFRA_SHARED_ROOT": str(helper.parents[2])}
+            helper_result = subprocess.run(["bash", str(helper), "--check-locked"], cwd=self.root, env=helper_environment, capture_output=True, text=True)
             self.assertEqual(helper_result.returncode, 0, helper_result.stdout + helper_result.stderr)
             dependency = self.temporary_root / "locked-dependency"
             (dependency / "ordinary-untracked.txt").write_text("must be rejected", encoding="utf-8")
-            dirty_helper = subprocess.run(["bash", str(helper), "--check-locked"], cwd=self.root, env={**self.fixture_environment(), "RS_INFRA_SHARED_ROOT": str(REAL_TOOLS)}, capture_output=True, text=True)
+            dirty_helper = subprocess.run(["bash", str(helper), "--check-locked"], cwd=self.root, env=helper_environment, capture_output=True, text=True)
             self.assertNotEqual(dirty_helper.returncode, 0)
             self.assertIn("dirty", dirty_helper.stderr)
             self.assertIn("ordinary-untracked.txt", dirty_helper.stderr)
