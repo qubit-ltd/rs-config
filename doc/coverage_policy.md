@@ -67,16 +67,22 @@ If the interrupted run left a new root report, check whether it is syntactically
 and structurally valid before restoring anything. Keep a valid parseable report,
 including one whose coverage is below threshold. If it is truncated or invalid,
 first save its diagnostic output elsewhere. Then move the root `coverage.json`
-directory entry itself to a location outside the report path, preserving the
-entry as-is: rename a regular file or directory, and move a symlink itself rather
-than its target. Confirm that the root path is absent (`! -e coverage.json` and
-`! -L coverage.json`) before restoring the selected marked backups, so restoring
-cannot collide with the invalid entry. If a marker names a backup entry that is
-missing, keep the locks, markers, root report, and other evidence intact; do not
-guess or substitute a different backup. After confirming all writers have
-stopped and preserving that evidence, remove only the corresponding stale locks
-and rerun collection to produce a fresh report. Parseability and report
-structure are separate from passing the project's coverage thresholds.
+directory entry itself to a currently unused location outside the report path.
+Do not overwrite an existing destination or move the entry inside an existing
+directory. Check that the destination does not exist (`! -e DESTINATION` and
+`! -L DESTINATION`, including dangling symlinks) before moving. Preserve the
+entry as-is: rename a regular file or directory, and move a symlink itself
+rather than its target. If no safe destination is available, stop and preserve
+the locks, markers, root entry, and other evidence without restoring backups.
+After moving the entry, confirm that the root path is absent (`! -e coverage.json`
+and `! -L coverage.json`) before restoring the selected marked backups, so
+restoration cannot collide with the invalid entry. If a selected marker names a
+missing backup entry, keep the relocated diagnostic report, locks, markers, and
+other evidence intact; do not guess or substitute a different backup. After
+confirming all writers have stopped and preserving that evidence, remove only
+the corresponding stale locks and rerun collection to produce a fresh report.
+Parseability and report structure are separate from passing the project's
+coverage thresholds.
 
 The CI `coverage-files` job downloads the `coverage-reports` artifact produced
 by the `rust-ci` job and checks `artifacts/coverage/coverage.json` against the
