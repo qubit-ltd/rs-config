@@ -678,6 +678,53 @@ class CoveragePipelineTests(unittest.TestCase):
         self.assertEqual(list(self.root.glob(".coverage-run.??????")), [])
         self.assertFalse((self.root / "target/infra/coverage-run.lock").exists())
 
+    def test_parent_transaction_initialization_failure_preserves_report_and_retries(self) -> None:
+        original = b"report before transaction initialization\x00\n"
+        (self.root / "coverage.json").write_bytes(original)
+        fake_bin = self.root / "fake-bin"
+        fake_bin.mkdir()
+        marker = self.root / "transaction-mktemp-failed.once"
+        real_mktemp = shutil.which("mktemp")
+        assert real_mktemp is not None
+        self.write_script("fake-bin/mktemp", f"""
+            #!/usr/bin/env bash
+            set -euo pipefail
+            if [[ "$*" == *'/coverage-run.lock/transaction.XXXXXX' && ! -e '{marker}' ]]; then
+                : > '{marker}'
+                exit 1
+            fi
+            exec '{real_mktemp}' "$@"
+        """)
+        environment = self.fixture_environment()
+        environment.update({
+            "PATH": f"{fake_bin}{os.pathsep}{environment['PATH']}",
+            "TEST_COVERAGE_MODE": "success",
+            "TEST_LOG": str(self.log),
+            "TEST_REPORT": str(self.root / "coverage.json"),
+            "TEST_REPORT_WRITER": str(self.root / "write_report.py"),
+            "TEST_SOURCE": str(self.root / "src/app.rs"),
+            "RS_INFRA_SHARED_ROOT": str(self.shared_root),
+            "RS_INFRA_TOOLS_BIN": str(self.root / "manager"),
+        })
+
+        failed = subprocess.run(
+            ["bash", str(self.root / "scripts/check-project-coverage.sh")],
+            cwd=self.root, env=environment, capture_output=True, text=True, check=False,
+        )
+        self.assertNotEqual(failed.returncode, 0, failed.stdout)
+        self.assertIn("unable to create coverage transaction directory", failed.stderr)
+        self.assertEqual((self.root / "coverage.json").read_bytes(), original)
+        self.assertFalse((self.root / "target/infra/coverage-run.lock").exists())
+
+        retried = subprocess.run(
+            ["bash", str(self.root / "scripts/check-project-coverage.sh")],
+            cwd=self.root, env=environment, capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(retried.returncode, 0, retried.stdout + retried.stderr)
+        report = json.loads((self.root / "coverage.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["data"][0]["files"][0]["summary"]["functions"]["percent"], 100)
+        self.assertFalse((self.root / "target/infra/coverage-run.lock").exists())
+
     def test_collection_failure_restores_relative_report_symlink_without_new_report(self) -> None:
         target = self.root / "coverage-target.json"
         target_bytes = b"report behind relative symlink\x00\n"
@@ -769,6 +816,60 @@ class CoveragePipelineTests(unittest.TestCase):
         self.assertEqual(report["data"][0]["files"][0]["summary"]["functions"]["percent"], 100)
         self.assertEqual(list(self.root.glob(".coverage-run.??????")), [])
         self.assertFalse((self.root / "target/infra/coverage-run.lock").exists())
+
+    def test_nested_child_signal_diagnostic_names_child_backup_and_parent_marker(self) -> None:
+        lock = self.root / "target/infra/coverage-run.lock"
+        transaction = lock / "transaction.fixture"
+        transaction.mkdir(parents=True)
+        (lock / "pid").write_text("4242\n", encoding="utf-8")
+        (transaction / "parent-pid").write_text("4242\n", encoding="utf-8")
+        parent_backup = self.root / "parent-report-backup/coverage.json.before"
+        parent_backup.parent.mkdir()
+        parent_backup.write_bytes(b"parent backup\n")
+        (lock / "backup-path").write_text(f"{parent_backup}\n", encoding="utf-8")
+        (self.root / "coverage.json").write_bytes(b"child input report\n")
+        environment = self.fixture_environment()
+        environment.update({
+            "TEST_COVERAGE_MODE": "low-block",
+            "TEST_LOG": str(self.log),
+            "TEST_REPORT": str(self.root / "coverage.json"),
+            "TEST_REPORT_WRITER": str(self.root / "write_report.py"),
+            "TEST_SOURCE": str(self.root / "src/app.rs"),
+            "TEST_READY": str(self.root / "target/infra/collector.ready"),
+            "TEST_RELEASE": str(self.root / "target/infra/collector.release"),
+            "RS_INFRA_SHARED_ROOT": str(self.shared_root),
+            "RS_INFRA_TOOLS_BIN": str(self.root / "manager"),
+            "RS_INFRA_COVERAGE_LOCK_OWNER_PID": "4242",
+            "RS_INFRA_COVERAGE_TRANSACTION_ID": "transaction.fixture",
+        })
+        process = subprocess.Popen(
+            ["bash", str(self.root / ".infra/bin/coverage.sh"), "--check-project-files"],
+            cwd=self.root, env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, start_new_session=True,
+        )
+        try:
+            for _ in range(500):
+                if (self.root / "target/infra/collector.ready").exists():
+                    break
+                if process.poll() is not None:
+                    self.fail(f"nested collector exited before barrier: {process.communicate()}")
+                import time
+                time.sleep(0.01)
+            self.assertTrue((self.root / "target/infra/collector.ready").exists())
+            os.killpg(process.pid, signal.SIGTERM)
+            _, stderr = process.communicate(timeout=10)
+            self.assertNotEqual(process.returncode, 0)
+            child_lock = transaction / "child-run.lock"
+            child_backup = Path((child_lock / "backup-path").read_text(encoding="utf-8").strip())
+            self.assertIn(f"child report backup at {child_backup}", stderr)
+            self.assertIn(f"parent report backup marker at {lock / 'backup-path'}", stderr)
+            self.assertTrue(child_backup.is_file())
+            self.assertTrue(parent_backup.is_file())
+        finally:
+            (self.root / "target/infra/collector.release").touch()
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.communicate(timeout=10)
 
     def test_missing_report_fails_even_when_old_report_is_restored(self) -> None:
         (self.root / "coverage.json").write_text("stale report", encoding="utf-8")

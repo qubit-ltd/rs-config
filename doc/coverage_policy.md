@@ -46,12 +46,16 @@ transaction in `transaction.*/parent-pid`, and the prior report location in
 `coverage-run.lock/backup-path`. A nested collector has its own
 `transaction.*/child-run.lock/pid` and, when it backs up a report,
 `transaction.*/child-run.lock/backup-path`. Diagnostics name the applicable
-parent or child lock, transaction/child slot, and backup path. A failed run
-restores the prior report when no new report was produced; a successful run
-keeps the new root report and discards the backup. If interrupted, retain the
-marked lock and backups. Confirm the bootstrap and every report-writing child
-process have stopped before recovering a marked backup and removing its lock;
-then retry the coverage command.
+parent or child lock, transaction/child slot, and backup path. A nested child
+interruption also identifies its own backup and the parent lock's `backup-path`
+marker. A failed run restores the prior report when no new report was produced;
+a successful run keeps the new root report and discards the backup. If
+interrupted, retain the marked parent and child locks and backups. Before
+recovery, confirm that the parent and child report writers have stopped. Check
+each `backup-path` marker and verify that its target exists. When a root
+`coverage.json` is already present, first determine whether it is a new report
+from the interrupted run; restore a marked backup only when no new report was
+produced. Then remove the corresponding stale lock and retry.
 
 The CI `coverage-files` job downloads the `coverage-reports` artifact produced
 by the `rust-ci` job and checks `artifacts/coverage/coverage.json` against the
