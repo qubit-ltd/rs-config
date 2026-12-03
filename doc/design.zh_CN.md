@@ -71,7 +71,7 @@ final 时拒绝覆盖。公共边界提供事务语义：失败不会暴露不�
 对调用方的目标配置产生部分修改。
 每个嵌套组合仍执行自己的局部限额，所有外层作用域也会累计该组合及其后代的扣费；增加嵌套层不会重置祖先预算。
 子来源完整加载后才会合并：组合内部较早的 final 冲突会阻止后续子来源，而较后子来源的解析错误可能先于与调用方目标的 final 冲突返回。
-只有较浅布局保留所需的来源顺序、合并边界和 final 校验时，扁平化才合适。
+只有较浅布局保留所需的来源顺序、必要的局部预算分组、合并边界和 final 校验时，扁平化才合适。
 `test_deep_shallow_and_flat_composites_preserve_distinct_budget_scopes` 对比深层组合、保留必要 `inner` 预算分组的浅层组合，以及完全扁平化的组合。两个 3 字节叶子在前两种布局中都会触发 `inner` 限额 3，并归因到 `leaf-b`；完全扁平化后则通过外层限额 6。仅移除冗余包装不会丢掉内层预算边界。`test_shallow_group_keeps_final_conflict_ahead_of_later_bad_leaf` 进一步验证，去掉冗余包装后，同一内层子组的 final 冲突仍先于后续非法叶子返回。
 TOML 和 YAML 会在构建 backend AST 前准入 parser token 并检查 parser depth，之后仍在展平时
 检查原有 node、assignment 和语义输出深度。Parser depth 按单个输入检查，与展平后的语义深度

@@ -216,8 +216,9 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// Returns interpolation and conversion errors instead of hiding them
-    /// behind the default.
+    /// A defaultable `ValueMissing` from a custom conversion uses the default.
+    /// Interpolation and other conversion errors are returned instead of
+    /// being hidden.
     #[inline(always)]
     pub fn get_interpolated_or<T>(&self, name: impl AsRef<str>, default: impl IntoValueDefault<T>) -> ConfigResult<T>
     where
