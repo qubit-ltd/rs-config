@@ -41,7 +41,7 @@ def load_json(path: Path, description: str) -> Any:
         return json.loads(path.read_text(encoding="utf-8"), parse_float=Decimal)
     except OSError as error:
         raise CheckerInputError(f"cannot read {description} '{path}': {error}") from error
-    except (json.JSONDecodeError, ValueError, OverflowError) as error:
+    except (json.JSONDecodeError, ValueError, InvalidOperation, OverflowError) as error:
         raise CheckerInputError(f"invalid JSON in {description} '{path}': {error}") from error
 
 

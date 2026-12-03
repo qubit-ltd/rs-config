@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import textwrap
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 
@@ -24,7 +25,10 @@ class CoveragePipelineTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary_directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary_directory.cleanup)
-        self.root = Path(self.temporary_directory.name)
+        self.temporary_root = Path(self.temporary_directory.name)
+        self.root = self.temporary_root / "project"
+        self.root.mkdir()
+        self.git_environment = self.isolated_git_environment(self.temporary_root)
         (self.root / ".infra/bin").mkdir(parents=True)
         (self.root / ".infra/lib").mkdir(parents=True)
         (self.root / ".infra/coverage").mkdir(parents=True)
@@ -72,19 +76,18 @@ class CoveragePipelineTests(unittest.TestCase):
         (self.root / ".infra/project-coverage-check.local.sh").chmod(0o755)
         self.log = self.root / "pipeline.log"
         self.write_config()
-        dependency = self.root.parent / f"{self.root.name}-locked-dependency"
+        dependency = self.temporary_root / "locked-dependency"
         dependency.mkdir()
-        self.addCleanup(shutil.rmtree, dependency)
-        subprocess.run([shutil.which("git") or "git", "init", "-b", "main", str(dependency)], check=True, capture_output=True)
-        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "config", "user.name", "Coverage Fixture"], check=True)
-        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "config", "user.email", "coverage@example.invalid"], check=True)
+        subprocess.run([shutil.which("git") or "git", "init", "-b", "main", str(dependency)], env=self.git_environment, check=True, capture_output=True)
+        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "config", "user.name", "Coverage Fixture"], env=self.git_environment, check=True)
+        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "config", "user.email", "coverage@example.invalid"], env=self.git_environment, check=True)
         (dependency / "fixture.txt").write_text("locked dependency\n", encoding="utf-8")
-        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "add", "."], check=True)
-        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "commit", "-m", "fixture"], check=True, capture_output=True)
-        dependency_revision = subprocess.check_output([shutil.which("git") or "git", "-C", str(dependency), "rev-parse", "HEAD"], text=True).strip()
-        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "remote", "add", "origin", "https://github.com/qubit-ltd/coverage-fixture.git"], check=True)
-        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "update-ref", "refs/remotes/origin/main", dependency_revision], check=True)
-        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"], check=True)
+        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "add", "."], env=self.git_environment, check=True)
+        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "commit", "-m", "fixture"], env=self.git_environment, check=True, capture_output=True)
+        dependency_revision = subprocess.check_output([shutil.which("git") or "git", "-C", str(dependency), "rev-parse", "HEAD"], env=self.git_environment, text=True).strip()
+        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "remote", "add", "origin", "https://github.com/qubit-ltd/coverage-fixture.git"], env=self.git_environment, check=True)
+        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "update-ref", "refs/remotes/origin/main", dependency_revision], env=self.git_environment, check=True)
+        subprocess.run([shutil.which("git") or "git", "-C", str(dependency), "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"], env=self.git_environment, check=True)
         (self.root / ".infra/ci/local-path-dependencies.tsv").write_text(
             f"../{dependency.name}\thttps://github.com/qubit-ltd/coverage-fixture.git\t{dependency_revision}\n", encoding="utf-8"
         )
@@ -92,16 +95,16 @@ class CoveragePipelineTests(unittest.TestCase):
         real_git = shutil.which("git")
         assert real_git is not None
         self.real_git = real_git
-        subprocess.run([real_git, "init", "-b", "main", str(self.root)], check=True, capture_output=True)
-        subprocess.run([real_git, "config", "user.name", "Coverage Fixture"], cwd=self.root, check=True)
-        subprocess.run([real_git, "config", "user.email", "coverage@example.invalid"], cwd=self.root, check=True)
-        remote = self.root.parent / f"{self.root.name}-origin.git"
-        subprocess.run([real_git, "init", "--bare", str(remote)], check=True, capture_output=True)
-        subprocess.run([real_git, "add", "-A"], cwd=self.root, check=True)
-        subprocess.run([real_git, "commit", "-m", "fixture"], cwd=self.root, check=True, capture_output=True)
-        subprocess.run([real_git, "remote", "add", "origin", str(remote)], cwd=self.root, check=True)
-        subprocess.run([real_git, "push", "-u", "origin", "main"], cwd=self.root, check=True, capture_output=True)
-        subprocess.run([real_git, "remote", "set-head", "origin", "main"], cwd=self.root, check=True, capture_output=True)
+        subprocess.run([real_git, "init", "-b", "main", str(self.root)], env=self.git_environment, check=True, capture_output=True)
+        subprocess.run([real_git, "config", "user.name", "Coverage Fixture"], cwd=self.root, env=self.git_environment, check=True)
+        subprocess.run([real_git, "config", "user.email", "coverage@example.invalid"], cwd=self.root, env=self.git_environment, check=True)
+        remote = self.temporary_root / "origin.git"
+        subprocess.run([real_git, "init", "--bare", str(remote)], env=self.git_environment, check=True, capture_output=True)
+        subprocess.run([real_git, "add", "-A"], cwd=self.root, env=self.git_environment, check=True)
+        subprocess.run([real_git, "commit", "-m", "fixture"], cwd=self.root, env=self.git_environment, check=True, capture_output=True)
+        subprocess.run([real_git, "remote", "add", "origin", str(remote)], cwd=self.root, env=self.git_environment, check=True)
+        subprocess.run([real_git, "push", "-u", "origin", "main"], cwd=self.root, env=self.git_environment, check=True, capture_output=True)
+        subprocess.run([real_git, "remote", "set-head", "origin", "main"], cwd=self.root, env=self.git_environment, check=True, capture_output=True)
         self.write_script("manager", """
             #!/usr/bin/env bash
             set -euo pipefail
@@ -159,10 +162,10 @@ class CoveragePipelineTests(unittest.TestCase):
                     {"filename": source_path, "summary": summary},
                 ]}]}, report)
         """)
-        subprocess.run([real_git, "add", "-A"], cwd=self.root, check=True)
-        subprocess.run([real_git, "commit", "-m", "coverage fixtures"], cwd=self.root, check=True, capture_output=True)
-        subprocess.run([real_git, "push", "origin", "main"], cwd=self.root, check=True, capture_output=True)
-        subprocess.run([real_git, "remote", "set-head", "origin", "main"], cwd=self.root, check=True, capture_output=True)
+        subprocess.run([real_git, "add", "-A"], cwd=self.root, env=self.git_environment, check=True)
+        subprocess.run([real_git, "commit", "-m", "coverage fixtures"], cwd=self.root, env=self.git_environment, check=True, capture_output=True)
+        subprocess.run([real_git, "push", "origin", "main"], cwd=self.root, env=self.git_environment, check=True, capture_output=True)
+        subprocess.run([real_git, "remote", "set-head", "origin", "main"], cwd=self.root, env=self.git_environment, check=True, capture_output=True)
 
     def write_config(self) -> None:
         (self.root / ".infra/coverage/coverage.json").write_text(json.dumps({
@@ -182,10 +185,39 @@ class CoveragePipelineTests(unittest.TestCase):
         path.chmod(0o755)
 
     def fixture_environment(self) -> dict[str, str]:
-        environment = os.environ.copy()
+        environment = self.git_environment.copy()
         # CI invokes this suite from bootstrap, which exports the real project
         # root. Keep subprocesses bound to this test's isolated fixture instead.
         environment["RS_INFRA_PROJECT_ROOT"] = str(self.root)
+        return environment
+
+    @staticmethod
+    def isolated_git_environment(root: Path) -> dict[str, str]:
+        home = root / "home"
+        hooks = root / "empty-test-hooks"
+        home.mkdir(parents=True, exist_ok=True)
+        hooks.mkdir(parents=True, exist_ok=True)
+        global_config = home / ".gitconfig"
+        global_config.write_text("", encoding="utf-8")
+
+        environment = os.environ.copy()
+        for name in tuple(environment):
+            if name.startswith("GIT_CONFIG_"):
+                environment.pop(name)
+        environment.update({
+            "HOME": str(home),
+            "GIT_CONFIG_GLOBAL": str(global_config),
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_COUNT": "4",
+            "GIT_CONFIG_KEY_0": "core.hooksPath",
+            "GIT_CONFIG_VALUE_0": str(hooks),
+            "GIT_CONFIG_KEY_1": "commit.gpgsign",
+            "GIT_CONFIG_VALUE_1": "false",
+            "GIT_CONFIG_KEY_2": "tag.gpgsign",
+            "GIT_CONFIG_VALUE_2": "false",
+            "GIT_CONFIG_KEY_3": "push.gpgsign",
+            "GIT_CONFIG_VALUE_3": "false",
+        })
         return environment
 
     def make_prepare_fixture(self, root: Path) -> tuple[dict[str, str], dict[str, str]]:
@@ -218,18 +250,17 @@ class CoveragePipelineTests(unittest.TestCase):
             encoding="utf-8",
         )
         rustc.chmod(0o755)
-        env = os.environ.copy()
+        env = self.isolated_git_environment(root)
         env.update({
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
             "REAL_GIT": real_git,
-            "GIT_CONFIG_COUNT": "1",
-            "GIT_CONFIG_KEY_0": f"url.file://{remotes}/.insteadOf",
-            "GIT_CONFIG_VALUE_0": "https://github.com/qubit-ltd/",
+            "GIT_CONFIG_COUNT": "5",
+            "GIT_CONFIG_KEY_4": f"url.file://{remotes}/.insteadOf",
+            "GIT_CONFIG_VALUE_4": "https://github.com/qubit-ltd/",
             "GIT_AUTHOR_NAME": "Coverage Fixture",
             "GIT_AUTHOR_EMAIL": "coverage@example.invalid",
             "GIT_COMMITTER_NAME": "Coverage Fixture",
             "GIT_COMMITTER_EMAIL": "coverage@example.invalid",
-            "HOME": str(root),
             "RS_INFRA_CACHE_DIR": str(root / "cache"),
             "RS_INFRA_PROJECT_ROOT": str(project),
             "RS_INFRA_NETWORK_MAX_ATTEMPTS": "1",
@@ -274,65 +305,88 @@ class CoveragePipelineTests(unittest.TestCase):
         ), encoding="utf-8")
         return env, revisions
 
+    def test_setup_failure_cleans_project_dependency_and_origin_repositories(self) -> None:
+        fixture_paths: list[Path] = []
+
+        def fail_after_repositories(test_case: CoveragePipelineTests, relative_path: str, body: str) -> None:
+            fixture_paths.extend((
+                test_case.temporary_root,
+                test_case.root,
+                test_case.temporary_root / "locked-dependency",
+                test_case.temporary_root / "origin.git",
+            ))
+            raise RuntimeError("injected fixture setup failure")
+
+        failed_case = CoveragePipelineTests("test_setup_failure_cleans_project_dependency_and_origin_repositories")
+        result = unittest.TestResult()
+        with patch.object(CoveragePipelineTests, "write_script", new=fail_after_repositories):
+            failed_case.run(result)
+
+        self.assertEqual(len(result.errors), 1)
+        self.assertIn("injected fixture setup failure", result.errors[0][1])
+        self.assertEqual(len(fixture_paths), 4)
+        self.assertTrue(all(not path.exists() for path in fixture_paths))
+
     def test_real_prepare_wrapper_cold_warm_origins_and_hidden_untracked_rejection(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="coverage-prepare-fixture-") as directory:
-            root = Path(directory)
-            env, revisions = self.make_prepare_fixture(root)
-            project = Path(env["RS_INFRA_PROJECT_ROOT"])
-            prepare = project / ".infra/bin/prepare-local-path-dependencies.sh"
-            legacy = root / "legacy-manager"
-            (legacy / ".infra/lib").mkdir(parents=True)
-            (legacy / ".infra/lib/prepare-local-path-dependencies.sh").write_text(
-                '#!/usr/bin/env bash\nprintf "used\\n" >> "$OLD_HELPER_LOG"\n', encoding="utf-8"
-            )
-            (legacy / ".infra/lib/prepare-local-path-dependencies.sh").chmod(0o755)
-            old_tools = root / "legacy-tools"
-            old_tools.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
-            old_tools.chmod(0o755)
-            env.update(RS_INFRA_SHARED_ROOT=str(legacy), RS_INFRA_TOOLS_BIN=str(old_tools), OLD_HELPER_LOG=str(root / "old-helper.log"))
-            cold = subprocess.run(["bash", str(prepare)], cwd=project, env=env, capture_output=True, text=True, timeout=60)
-            self.assertEqual(cold.returncode, 0, cold.stdout + cold.stderr)
-            self.assertFalse((root / "old-helper.log").exists())
-            warm = subprocess.run(["bash", str(prepare)], cwd=project, env=env, capture_output=True, text=True, timeout=60)
-            self.assertEqual(warm.returncode, 0, warm.stdout + warm.stderr)
-            for name, revision in revisions.items():
-                checkout = root / "deps" / name
-                self.assertEqual(subprocess.check_output(["git", "-C", str(checkout), "rev-parse", "HEAD"], env=env, text=True).strip(), revision)
-                self.assertEqual(subprocess.check_output(["git", "-C", str(checkout), "status", "--porcelain", "--untracked-files=all"], env=env, text=True), "")
+        temporary_directory = tempfile.TemporaryDirectory(prefix="coverage-prepare-fixture-")
+        self.addCleanup(temporary_directory.cleanup)
+        root = Path(temporary_directory.name)
+        env, revisions = self.make_prepare_fixture(root)
+        project = Path(env["RS_INFRA_PROJECT_ROOT"])
+        prepare = project / ".infra/bin/prepare-local-path-dependencies.sh"
+        legacy = root / "legacy-manager"
+        (legacy / ".infra/lib").mkdir(parents=True)
+        (legacy / ".infra/lib/prepare-local-path-dependencies.sh").write_text(
+            '#!/usr/bin/env bash\nprintf "used\\n" >> "$OLD_HELPER_LOG"\n', encoding="utf-8"
+        )
+        (legacy / ".infra/lib/prepare-local-path-dependencies.sh").chmod(0o755)
+        old_tools = root / "legacy-tools"
+        old_tools.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+        old_tools.chmod(0o755)
+        env.update(RS_INFRA_SHARED_ROOT=str(legacy), RS_INFRA_TOOLS_BIN=str(old_tools), OLD_HELPER_LOG=str(root / "old-helper.log"))
+        cold = subprocess.run(["bash", str(prepare)], cwd=project, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(cold.returncode, 0, cold.stdout + cold.stderr)
+        self.assertFalse((root / "old-helper.log").exists())
+        warm = subprocess.run(["bash", str(prepare)], cwd=project, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(warm.returncode, 0, warm.stdout + warm.stderr)
+        for name, revision in revisions.items():
+            checkout = root / "deps" / name
+            self.assertEqual(subprocess.check_output(["git", "-C", str(checkout), "rev-parse", "HEAD"], env=env, text=True).strip(), revision)
+            self.assertEqual(subprocess.check_output(["git", "-C", str(checkout), "status", "--porcelain", "--untracked-files=all"], env=env, text=True), "")
 
-            origins = (
-                "https://github.com/qubit-ltd/{name}.git",
-                "git@github.com:qubit-ltd/{name}.git",
-                "ssh://git@github.com/qubit-ltd/{name}.git",
-            )
-            for index, name in enumerate(revisions):
-                subprocess.run(["git", "-C", str(root / "deps" / name), "remote", "set-url", "origin", origins[index % len(origins)].format(name=name)], env=env, check=True)
-            origins_check = subprocess.run(["bash", str(prepare), "--check-locked"], cwd=project, env=env, capture_output=True, text=True, timeout=60)
-            self.assertEqual(origins_check.returncode, 0, origins_check.stdout + origins_check.stderr)
+        origins = (
+            "https://github.com/qubit-ltd/{name}.git",
+            "git@github.com:qubit-ltd/{name}.git",
+            "ssh://git@github.com/qubit-ltd/{name}.git",
+        )
+        for index, name in enumerate(revisions):
+            subprocess.run(["git", "-C", str(root / "deps" / name), "remote", "set-url", "origin", origins[index % len(origins)].format(name=name)], env=env, check=True)
+        origins_check = subprocess.run(["bash", str(prepare), "--check-locked"], cwd=project, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(origins_check.returncode, 0, origins_check.stdout + origins_check.stderr)
 
-            shutil.rmtree(root / "deps/rs-infra-style")
-            missing_locked = subprocess.run(["bash", str(prepare), "--check-locked"], cwd=project, env=env, capture_output=True, text=True, timeout=60)
-            self.assertNotEqual(missing_locked.returncode, 0)
-            self.assertIn("locked dependency", missing_locked.stderr)
-            ordinary_repair = subprocess.run(["bash", str(prepare)], cwd=project, env=env, capture_output=True, text=True, timeout=60)
-            self.assertEqual(ordinary_repair.returncode, 0, ordinary_repair.stdout + ordinary_repair.stderr)
-            shutil.rmtree(root / "deps/rs-infra-tools")
-            missing_manager_locked = subprocess.run(["bash", str(prepare), "--check-locked"], cwd=project, env=env, capture_output=True, text=True, timeout=60)
-            self.assertNotEqual(missing_manager_locked.returncode, 0)
-            self.assertIn("locked rs-infra-tools source is missing", missing_manager_locked.stderr)
-            ordinary_manager_repair = subprocess.run(["bash", str(prepare)], cwd=project, env=env, capture_output=True, text=True, timeout=60)
-            self.assertEqual(ordinary_manager_repair.returncode, 0, ordinary_manager_repair.stdout + ordinary_manager_repair.stderr)
+        shutil.rmtree(root / "deps/rs-infra-style")
+        missing_locked = subprocess.run(["bash", str(prepare), "--check-locked"], cwd=project, env=env, capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(missing_locked.returncode, 0)
+        self.assertIn("locked dependency", missing_locked.stderr)
+        ordinary_repair = subprocess.run(["bash", str(prepare)], cwd=project, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(ordinary_repair.returncode, 0, ordinary_repair.stdout + ordinary_repair.stderr)
+        shutil.rmtree(root / "deps/rs-infra-tools")
+        missing_manager_locked = subprocess.run(["bash", str(prepare), "--check-locked"], cwd=project, env=env, capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(missing_manager_locked.returncode, 0)
+        self.assertIn("locked rs-infra-tools source is missing", missing_manager_locked.stderr)
+        ordinary_manager_repair = subprocess.run(["bash", str(prepare)], cwd=project, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(ordinary_manager_repair.returncode, 0, ordinary_manager_repair.stdout + ordinary_manager_repair.stderr)
 
-            dirty = root / "deps/rs-infra-ci/.hidden-untracked-fixture"
-            dirty.write_text("untracked\n", encoding="utf-8")
-            shutil.rmtree(root / "deps/rs-infra-tools")
-            first = subprocess.run(["bash", str(prepare)], cwd=project, env=env, capture_output=True, text=True, timeout=60)
-            self.assertNotEqual(first.returncode, 0)
-            self.assertIn("dirty", first.stderr)
-            second = subprocess.run(["bash", str(prepare)], cwd=project, env=env, capture_output=True, text=True, timeout=60)
-            self.assertNotEqual(second.returncode, 0)
-            self.assertIn("dirty", second.stderr)
-            self.assertEqual(dirty.read_text(encoding="utf-8"), "untracked\n")
+        dirty = root / "deps/rs-infra-ci/.hidden-untracked-fixture"
+        dirty.write_text("untracked\n", encoding="utf-8")
+        shutil.rmtree(root / "deps/rs-infra-tools")
+        first = subprocess.run(["bash", str(prepare)], cwd=project, env=env, capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(first.returncode, 0)
+        self.assertIn("dirty", first.stderr)
+        second = subprocess.run(["bash", str(prepare)], cwd=project, env=env, capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(second.returncode, 0)
+        self.assertIn("dirty", second.stderr)
+        self.assertEqual(dirty.read_text(encoding="utf-8"), "untracked\n")
 
     def run_wrapper(self, mode: str, *coverage_args: str) -> subprocess.CompletedProcess[str]:
         environment = self.fixture_environment()
@@ -459,14 +513,14 @@ class CoveragePipelineTests(unittest.TestCase):
             self.assertEqual(len(backups), 1, "active run must keep one same-filesystem report backup")
             backup = backups[0] / "coverage.json.before"
             self.assertEqual(backup.read_text(encoding="utf-8"), "stale report")
-            ignored = subprocess.run([self.real_git, "check-ignore", "-q", str(backups[0])], cwd=self.root)
+            ignored = subprocess.run([self.real_git, "check-ignore", "-q", str(backups[0])], cwd=self.root, env=self.fixture_environment())
             self.assertEqual(ignored.returncode, 0, "coverage backup directory must be ignored")
-            status = subprocess.run([self.real_git, "status", "--porcelain", "--untracked-files=all"], cwd=self.root, capture_output=True, text=True, check=True)
+            status = subprocess.run([self.real_git, "status", "--porcelain", "--untracked-files=all"], cwd=self.root, env=self.fixture_environment(), capture_output=True, text=True, check=True)
             self.assertEqual(status.stdout, "", "backup must keep the real checkout clean")
             helper = (REAL_TOOLS / ".infra/lib/prepare-local-path-dependencies.sh")
             helper_result = subprocess.run(["bash", str(helper), "--check-locked"], cwd=self.root, env={**self.fixture_environment(), "RS_INFRA_SHARED_ROOT": str(REAL_TOOLS)}, capture_output=True, text=True)
             self.assertEqual(helper_result.returncode, 0, helper_result.stdout + helper_result.stderr)
-            dependency = self.root.parent / f"{self.root.name}-locked-dependency"
+            dependency = self.temporary_root / "locked-dependency"
             (dependency / "ordinary-untracked.txt").write_text("must be rejected", encoding="utf-8")
             dirty_helper = subprocess.run(["bash", str(helper), "--check-locked"], cwd=self.root, env={**self.fixture_environment(), "RS_INFRA_SHARED_ROOT": str(REAL_TOOLS)}, capture_output=True, text=True)
             self.assertNotEqual(dirty_helper.returncode, 0)
@@ -475,7 +529,7 @@ class CoveragePipelineTests(unittest.TestCase):
             (dependency / "ordinary-untracked.txt").unlink()
             ordinary = self.root / "ordinary-untracked.txt"
             ordinary.write_text("must remain visible", encoding="utf-8")
-            dirty = subprocess.run([self.real_git, "status", "--porcelain", "--untracked-files=all"], cwd=self.root, capture_output=True, text=True, check=True)
+            dirty = subprocess.run([self.real_git, "status", "--porcelain", "--untracked-files=all"], cwd=self.root, env=self.fixture_environment(), capture_output=True, text=True, check=True)
             self.assertIn("ordinary-untracked.txt", dirty.stdout)
             ordinary.unlink()
             report_before = (self.root / "coverage.json").read_bytes()

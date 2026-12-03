@@ -100,6 +100,19 @@ class CoverageFileCheckerTests(unittest.TestCase):
             capture_output=True, text=True, check=False,
         )
 
+    def run_cli_documents(self, config: str, report: str, overrides: str):
+        config_path = self.root / "cli-policy.json"
+        report_path = self.root / "cli-report.json"
+        overrides_path = self.root / "cli-overrides.json"
+        config_path.write_text(config, encoding="utf-8")
+        report_path.write_text(report, encoding="utf-8")
+        overrides_path.write_text(overrides, encoding="utf-8")
+        return subprocess.run(
+            [sys.executable, "-B", str(SCRIPT), str(report_path), "--config", str(config_path),
+             "--metric-overrides", str(overrides_path)],
+            capture_output=True, text=True, check=False,
+        )
+
     def cli_policy(self, thresholds: dict | None = None, exemptions: list[str] | None = None) -> dict:
         return {
             "scope": "package", "source_dirs": {"qubit-config": ["src"]},
@@ -148,6 +161,40 @@ class CoverageFileCheckerTests(unittest.TestCase):
         overrides = {"version": 1, "files": {source: entry}}
         completed = self.run_cli(self.cli_policy(exemptions=[source]), self.cli_report(100, source), overrides)
         self.assert_cli_input_error(completed, "src/config.rs: invalid functions evidence")
+
+    def test_cli_extreme_exponent_tokens_are_contextual_input_errors(self) -> None:
+        token = "1e999999999999999999999999999999"
+        policy_json = json.dumps(self.cli_policy({"functions": 95, "lines": "EXTREME", "regions": 85}))
+        report_json = json.dumps(self.cli_report(100))
+        overrides_json = json.dumps({"version": 1, "files": {}})
+        cases = (
+            ("policy", policy_json.replace('"EXTREME"', token), report_json, overrides_json,
+             "invalid JSON in coverage policy", "cli-policy.json"),
+            ("report", json.dumps(self.cli_policy()),
+             json.dumps(self.cli_report("EXTREME")).replace('"EXTREME"', token), overrides_json,
+             "invalid JSON in coverage report", "cli-report.json"),
+        )
+        source = "src/config.rs"
+        source_hash = hashlib.sha256((SCRIPT.parent.parent / source).read_bytes()).hexdigest()
+        entry = {
+            "minimums": {}, "reason": "fixture",
+            "evidence": {"generated_at": "fixture", "cargo_llvm_cov": "fixture",
+                         "rust_llvm": "fixture", "command": "fixture", "source_baseline": "fixture",
+                         "source_sha256": source_hash,
+                         "metrics": {name: {"covered": 100, "count": 100, "percent": 100}
+                                     for name in ("functions", "lines", "regions")}},
+        }
+        entry["minimums"] = {"functions": "EXTREME"}
+        sidecar_json = json.dumps({"version": 1, "files": {source: entry}}).replace('"EXTREME"', token)
+        cases += (("sidecar", json.dumps(self.cli_policy(exemptions=[source])),
+                   json.dumps(self.cli_report(100, source)), sidecar_json,
+                   "invalid JSON in metric override policy", "cli-overrides.json"),)
+        for name, config, report, overrides, category, path in cases:
+            with self.subTest(input=name):
+                completed = self.run_cli_documents(config, report, overrides)
+                self.assertEqual(completed.returncode, 1, completed.stderr)
+                self.assert_cli_input_error(completed, category)
+                self.assertIn(path, completed.stderr)
 
     def override(self, minimums: dict[str, float]) -> dict:
         return {
