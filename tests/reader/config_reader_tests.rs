@@ -967,6 +967,63 @@ fn test_defaultable_custom_conversion_missing_uses_read_fallbacks() {
         }
     }
 
+    fn assert_custom_missing_contract(reader: &impl ConfigReader) {
+        assert!(matches!(
+            reader.get::<InheritablePort>("preferred"),
+            Err(ConfigError::ValueError { .. })
+        ));
+        assert_eq!(
+            reader.get_optional::<InheritablePort>("preferred").unwrap(),
+            None
+        );
+        assert_eq!(
+            reader
+                .get_or::<InheritablePort>("defaulted", InheritablePort(82))
+                .unwrap(),
+            InheritablePort(82)
+        );
+        assert_eq!(
+            reader
+                .get_any::<InheritablePort>(["preferred", "fallback"])
+                .unwrap(),
+            InheritablePort(81)
+        );
+        assert_eq!(
+            reader
+                .get_optional_any::<InheritablePort>(["preferred", "fallback"])
+                .unwrap(),
+            Some(InheritablePort(81))
+        );
+        assert_eq!(
+            reader
+                .get_any_or::<InheritablePort>(["preferred", "fallback"], InheritablePort(82))
+                .unwrap(),
+            InheritablePort(81)
+        );
+        assert_eq!(
+            reader
+                .get_any_interpolated::<InheritablePort>(["interpolated", "fallback"])
+                .unwrap(),
+            InheritablePort(81)
+        );
+        assert_eq!(
+            reader
+                .get_optional_interpolated::<InheritablePort>("interpolated")
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            reader
+                .get_interpolated_or::<InheritablePort>("interpolated", InheritablePort(82))
+                .unwrap(),
+            InheritablePort(82)
+        );
+        assert!(matches!(
+            reader.get_or::<InheritablePort>("invalid", InheritablePort(82)),
+            Err(ConfigError::ConversionError { .. })
+        ));
+    }
+
     let mut config = Config::new();
     config.set("preferred", "inherit").unwrap();
     config.set("fallback", "81").unwrap();
@@ -974,41 +1031,35 @@ fn test_defaultable_custom_conversion_missing_uses_read_fallbacks() {
     config.set("invalid", "not-a-port").unwrap();
     config.set("base", "inherit").unwrap();
     config.set("interpolated", "${base}").unwrap();
+    config.set("service.preferred", "inherit").unwrap();
+    config.set("service.fallback", "81").unwrap();
+    config.set("service.defaulted", "inherit").unwrap();
+    config.set("service.invalid", "not-a-port").unwrap();
+    config.set("service.base", "inherit").unwrap();
+    config.set("service.interpolated", "${base}").unwrap();
 
-    assert!(matches!(
-        config.get::<InheritablePort>("preferred"),
-        Err(ConfigError::ValueError { .. })
-    ));
-    assert_eq!(config.get_optional::<InheritablePort>("preferred").unwrap(), None);
-    assert_eq!(config.get_or::<InheritablePort>("defaulted", InheritablePort(82)).unwrap(), InheritablePort(82));
-    assert_eq!(
-        config.get_any::<InheritablePort>(["preferred", "fallback"]).unwrap(),
-        InheritablePort(81)
-    );
-    assert_eq!(
-        config.get_optional_any::<InheritablePort>(["preferred", "fallback"]).unwrap(),
-        Some(InheritablePort(81))
-    );
-    assert_eq!(
-        config.get_any_or::<InheritablePort>(["preferred", "fallback"], InheritablePort(82)).unwrap(),
-        InheritablePort(81)
-    );
-    assert_eq!(
-        config.get_any_interpolated::<InheritablePort>(["interpolated", "fallback"]).unwrap(),
-        InheritablePort(81)
-    );
-    assert_eq!(
-        config.get_optional_interpolated::<InheritablePort>("interpolated").unwrap(),
-        None
-    );
-    assert_eq!(
-        config.get_interpolated_or::<InheritablePort>("interpolated", InheritablePort(82)).unwrap(),
-        InheritablePort(82)
-    );
-    assert!(matches!(
-        config.get_or::<InheritablePort>("invalid", InheritablePort(82)),
-        Err(ConfigError::ConversionError { .. })
-    ));
+    assert_custom_missing_contract(&config);
+    assert_custom_missing_contract(&config.section("service").unwrap());
+}
+
+#[test]
+fn test_collection_conversion_missing_element_is_not_defaulted() {
+    let mut config = Config::builder()
+        .default_read_policy(
+            ReadPolicy::builder()
+                .blank_string_policy(BlankStringPolicy::TreatAsMissing)
+                .build(),
+        )
+        .build();
+    config.set("ports", vec![" ", "81"]).unwrap();
+
+    let error = config
+        .get_optional::<Vec<u16>>("ports")
+        .expect_err("a missing collection element must keep the collection read failing");
+    assert!(matches!(error, ConfigError::ValueError { .. }));
+    assert_eq!(error.path(), Some("ports"));
+    assert_eq!(error.source_index(), Some(0));
+    assert!(!error.value_missing().unwrap().is_defaultable_for_conversion());
 }
 
 #[test]
