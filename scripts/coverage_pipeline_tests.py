@@ -193,6 +193,25 @@ class CoveragePipelineTests(unittest.TestCase):
 
     @staticmethod
     def isolated_git_environment(root: Path) -> dict[str, str]:
+        # Git exports repository-local variables to hooks and child processes.
+        # These point at the caller's checkout and can silently redirect every
+        # fixture command away from its own repository.
+        environment = os.environ.copy()
+        probe_environment = environment.copy()
+        for name in tuple(probe_environment):
+            if name.startswith("GIT_"):
+                probe_environment.pop(name)
+        local_variables = subprocess.check_output(
+            [shutil.which("git") or "git", "rev-parse", "--local-env-vars"],
+            env=probe_environment,
+            text=True,
+        ).splitlines()
+        for name in local_variables:
+            environment.pop(name, None)
+        for name in tuple(environment):
+            if name.startswith("GIT_CONFIG_"):
+                environment.pop(name)
+
         home = root / "home"
         hooks = root / "empty-test-hooks"
         home.mkdir(parents=True, exist_ok=True)
@@ -200,10 +219,6 @@ class CoveragePipelineTests(unittest.TestCase):
         global_config = home / ".gitconfig"
         global_config.write_text("", encoding="utf-8")
 
-        environment = os.environ.copy()
-        for name in tuple(environment):
-            if name.startswith("GIT_CONFIG_"):
-                environment.pop(name)
         environment.update({
             "HOME": str(home),
             "GIT_CONFIG_GLOBAL": str(global_config),
@@ -304,6 +319,74 @@ class CoveragePipelineTests(unittest.TestCase):
             for name in names
         ), encoding="utf-8")
         return env, revisions
+
+    def test_isolated_git_environment_drops_outer_repository_variables(self) -> None:
+        outer = self.temporary_root / "outer"
+        outer.mkdir()
+        git = shutil.which("git") or "git"
+        clean = self.git_environment
+        subprocess.run([git, "init", "-b", "main", str(outer)], env=clean, check=True, capture_output=True)
+        subprocess.run([git, "-C", str(outer), "config", "user.name", "Outer Fixture"], env=clean, check=True)
+        subprocess.run([git, "-C", str(outer), "config", "user.email", "outer@example.invalid"], env=clean, check=True)
+        (outer / "tracked.txt").write_text("tracked\n", encoding="utf-8")
+        subprocess.run([git, "-C", str(outer), "add", "tracked.txt"], env=clean, check=True)
+        subprocess.run([git, "-C", str(outer), "commit", "-m", "outer fixture"], env=clean, check=True, capture_output=True)
+        (outer / "untracked-sentinel").write_text("untouched\n", encoding="utf-8")
+        external_index = self.temporary_root / "outer.index"
+        external_objects = self.temporary_root / "outer-objects"
+        shutil.copytree(outer / ".git/objects", external_objects)
+        outer_vars = {
+            "GIT_DIR": str(outer / ".git"),
+            "GIT_WORK_TREE": str(outer),
+            "GIT_INDEX_FILE": str(external_index),
+            "GIT_OBJECT_DIRECTORY": str(external_objects),
+            "GIT_COMMON_DIR": str(outer / ".git"),
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(outer / ".git/objects"),
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "commit.gpgsign",
+            "GIT_CONFIG_VALUE_0": "true",
+        }
+        subprocess.run([git, "-C", str(outer), "read-tree", "HEAD"], env={**clean, "GIT_INDEX_FILE": str(external_index)}, check=True)
+
+        def tree_snapshot(path: Path) -> tuple[tuple[str, str], ...]:
+            return tuple(sorted(
+                (str(item.relative_to(path)), hashlib.sha256(item.read_bytes()).hexdigest())
+                for item in path.rglob("*") if item.is_file()
+            ))
+
+        def outer_snapshot() -> tuple[object, ...]:
+            return (
+                subprocess.check_output([git, "-C", str(outer), "show-ref"], env=clean, text=True),
+                external_index.read_bytes(),
+                tree_snapshot(external_objects),
+                tree_snapshot(outer),
+            )
+
+        before = outer_snapshot()
+        with patch.dict(os.environ, outer_vars, clear=False):
+            fixture_root = self.temporary_root / "env-fixture"
+            environment = self.isolated_git_environment(fixture_root)
+            self.assertTrue(all(name not in environment for name in (
+                "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+                "GIT_COMMON_DIR", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            )))
+            self.assertEqual(environment["GIT_CONFIG_COUNT"], "4")
+            # Exercise the ordinary wrapper and prepare production entry point
+            # while the parent process has the outer repository configured.
+            nested_case = CoveragePipelineTests("test_isolated_git_environment_drops_outer_repository_variables")
+            nested_case.setUp()
+            try:
+                ordinary = nested_case.run_wrapper("success")
+                self.assertEqual(ordinary.returncode, 0, ordinary.stdout + ordinary.stderr)
+                prepare_root = self.temporary_root / "prepare"
+                prepare_root.mkdir()
+                prepare_env, _ = self.make_prepare_fixture(prepare_root)
+                prepare = Path(prepare_env["RS_INFRA_PROJECT_ROOT"]) / ".infra/bin/prepare-local-path-dependencies.sh"
+                result = subprocess.run(["bash", str(prepare)], cwd=Path(prepare_env["RS_INFRA_PROJECT_ROOT"]), env=prepare_env, capture_output=True, text=True, timeout=60)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            finally:
+                nested_case.doCleanups()
+        self.assertEqual(outer_snapshot(), before)
 
     def test_setup_failure_cleans_project_dependency_and_origin_repositories(self) -> None:
         fixture_paths: list[Path] = []
