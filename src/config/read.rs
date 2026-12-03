@@ -243,7 +243,12 @@ impl Config {
     /// conversion selects that candidate. A defaultable `ValueMissing` from a
     /// custom conversion skips to the next candidate; other conversion errors
     /// stop the search. Built-in collection element missing errors are
-    /// non-defaultable.
+    /// non-defaultable. All keys are prechecked in input order before lookup;
+    /// candidates are then converted in priority order, selecting the first
+    /// success. A custom `FromConfig` receives the original `Property` and
+    /// parse context, and its defaultable `ValueMissing` advances to the next
+    /// key. Built-in collection items are converted individually. Exhaustion
+    /// returns an error with candidate paths in lookup order.
     ///
     /// # Type Parameters
     ///
@@ -288,7 +293,13 @@ impl Config {
     /// conversion selects that candidate. A defaultable `ValueMissing` from a
     /// custom conversion skips to the next candidate; other conversion and
     /// interpolation errors stop the search. Built-in collection element
-    /// missing errors are non-defaultable.
+    /// missing errors are non-defaultable. All keys are prechecked before
+    /// lookup, then converted in priority order until the first success. A
+    /// custom conversion receives the original `Property` and parse context;
+    /// its defaultable `ValueMissing` advances to the next key. Built-in
+    /// collection strings are expanded and converted item by item. Exhaustion
+    /// returns an error with candidate paths in lookup order. Scalar
+    /// blankness is checked on expanded text.
     ///
     /// # Type Parameters
     ///
@@ -371,7 +382,10 @@ impl Config {
     /// empty collection is present. A defaultable `ValueMissing` from a custom
     /// conversion is treated as missing and advances to the next candidate;
     /// other conversion errors and non-defaultable collection-item missing
-    /// errors stop. Blank strings are missing only when the policy says so.
+    /// errors stop. All keys are prechecked before lookup, then converted in
+    /// priority order; exhaustion returns `None`. Custom conversions receive
+    /// the original `Property` and parse context. Blank strings are missing
+    /// only when the policy says so.
     ///
     /// # Errors
     ///
@@ -410,7 +424,10 @@ impl Config {
     ///
     /// Parsed value or `default`. A defaultable `ValueMissing` from a custom
     /// conversion is treated as missing and advances to the next candidate;
-    /// other conversion errors are returned.
+    /// other conversion errors are returned. Keys are prechecked before
+    /// lookup, then converted in priority order; exhaustion uses the supplied
+    /// default. Custom conversions receive the original `Property` and parse
+    /// context.
     ///
     /// # Errors
     ///
@@ -445,7 +462,9 @@ impl Config {
     ///
     /// Interpolated value or `default`. A defaultable `ValueMissing` from a
     /// custom conversion is treated as missing and advances to the next
-    /// candidate.
+    /// candidate. Keys are prechecked before lookup, then converted in
+    /// priority order; exhaustion uses the supplied default. Custom
+    /// conversions receive the original `Property` and parse context.
     ///
     /// # Errors
     ///
