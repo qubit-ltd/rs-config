@@ -331,12 +331,19 @@ fn main() -> Result<(), ConfigError> {
 - 显式空集合仍然存在，因此 `get_optional_list` 返回 `Some(Vec::new())`；
 - 已存在但无法转换的值会立即返回错误。
 
+自定义 `FromConfig` 可以返回可默认的 `ValueMissing`。可选读取和默认读取会把它当作缺失，
+多候选读取可以继续检查下一个键；必需的单键读取则返回原错误。不可默认的集合元素缺失、
+普通转换错误和插值错误都会立即终止读取，不会被默认值或后备键掩盖。
+
 需要候选名称时，可使用 `get_any`、`get_optional_any`、`get_any_or` 及其插值版本。
 reader 会先按输入顺序校验所有键，再按优先级查找值。因此，即使 `preferred` 已有值，
 `get_any(["preferred", "invalid..fallback"])` 仍会返回 `ConfigError::InvalidKey`。
 只有主键合法且缺失或按策略视为缺失时，才会继续查找后备键。选中值后发生的转换或插值错误会
 立即返回，不会继续尝试后备键，也不会被默认值掩盖。详见 [`ConfigNames`](../src/key/config_names.rs)
 和 [`ConfigError` API 文档](https://docs.rs/qubit-config/latest/qubit_config/enum.ConfigError.html)。
+非法候选键通过 `path()` 取得被拒绝的键，此时 `candidate_paths()` 为 `None`。
+所有合法候选都缺失时，`candidate_paths()` 才按查找顺序返回这些键。
+根 reader 和相对路径的 `ConfigSection` 都遵循此规则。
 
 ### 使用只读 reader 和 section
 
@@ -1241,8 +1248,11 @@ if let Some(location) = error.source_location() {
 容纳总输入时，才可能缓解子配置源的局部累计限制；它不会重置祖先预算，也不能解决所有资源维度。聚合限额
 超限时，应减少总输入，或在评估输入边界后调整该组合配置源的对应限额。拆分还会增加子配置源数量。
 例如，两个各含 4 个 UTF-8 字节的配置源，在输入字节上限为 6 的组合配置源中仍累计消耗 8 字节，不会因拆层而通过。
-来源数也按每个祖先作用域累计准入的后代数。两个 3 字节叶子在内层限额 3、外层限额 6 时会报告 `inner`；
-去掉内层边界后，外层可接纳总计 6 字节。只有较浅布局保留所需合并边界时才应扁平化。
+来源数也按每个祖先作用域累计准入的后代数。深层结构可以去掉冗余包装，同时保留负责
+局部预算或合并边界的子组。回归 `test_deep_shallow_and_flat_composites_preserve_distinct_budget_scopes`
+中，保留 `inner` 的深层与浅层布局都在 `leaf-b` 处触发内层限额 3；完全铺平后则通过外层限额 6。
+`test_shallow_group_keeps_final_conflict_ahead_of_later_bad_leaf` 还验证，去掉冗余包装后，
+同一内层子组的 final 冲突仍先于后续非法叶子返回。
 完整加载组合来源时，后续解析错误会先于调用方目标的 final 冲突返回；组合内部较早的 final 合并冲突则会阻止加载后续子来源。
 
 ### 合并后配置没有改变

@@ -266,8 +266,10 @@ custom recursion remains the custom source's responsibility. TOML and YAML apply
 rejects anchor and alias tokens. `.env` loading preserves variable placeholders literally, final
 properties cannot be overridden, and library-managed loading calls `load_into`. Source limits do
 not promise a strict RSS or CPU ceiling. Nested scopes keep local limits and accumulate charges in
-every ancestor; splitting sources cannot reset an outer budget. Flatten only when the shallower
-layout preserves source order, merge boundaries, and final checks. A later child parse error can
+every ancestor; splitting sources cannot reset an outer budget. A deep tree may
+shed redundant wrappers while retaining a shallower subgroup that owns a
+required local budget or merge boundary. Flatten only when the resulting layout
+preserves source order, merge boundaries, and final checks. A later child parse error can
 surface before a conflict with a final property in the caller's target because the composite loads
 before the public merge. See the [source loading guide](doc/user_guide.md#load-and-merge-sources),
 [source limit guide](doc/user_guide.md#configure-source-limits), and [design details](doc/design.md#source-pipeline).

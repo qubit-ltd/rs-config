@@ -615,9 +615,11 @@ fn test_interpolated_candidate_apis_validate_unselected_keys_first() {
         ];
         for error in errors {
             assert!(matches!(
-                error,
-                ConfigError::InvalidKey { ref key, .. } if key == "invalid..fallback"
+                &error,
+                ConfigError::InvalidKey { key, .. } if key == "invalid..fallback"
             ));
+            assert_eq!(error.path(), Some("invalid..fallback"));
+            assert_eq!(error.candidate_paths(), None);
         }
     }
 

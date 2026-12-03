@@ -714,7 +714,8 @@ impl ConfigError {
     ///
     /// A one-element slice for [`Self::PropertyNotFound`], all ordered
     /// candidates for [`Self::PropertyCandidatesNotFound`], or `None` for
-    /// other error kinds.
+    /// other error kinds. Invalid candidate keys use [`Self::InvalidKey`];
+    /// inspect their rejected key with [`Self::path`] instead.
     #[must_use]
     #[inline]
     pub fn candidate_paths(&self) -> Option<&[String]> {

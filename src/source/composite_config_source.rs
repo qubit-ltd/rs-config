@@ -42,7 +42,10 @@ pub use composite_config_source_builder::CompositeConfigSourceBuilder;
 /// before its layer is merged, so a later child-load error can occur before a
 /// conflict with a final property in the caller's target is checked. Flatten
 /// deep compositions only when the resulting layout preserves the required
-/// source order, merge boundaries, and final-property checks.
+/// source order, merge boundaries, and final-property checks. A redundant
+/// wrapper can be removed while retaining a nested group that owns a necessary
+/// local budget or merge boundary. Removing that group changes which inputs
+/// are charged together and can change which child error is observed first.
 /// Source-count limits count cumulative descendant-source admissions within
 /// each scope. The scope root itself is not counted, but a nested composite
 /// and each source it admits are counted by the outer scope. A custom source
