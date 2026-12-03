@@ -213,12 +213,13 @@ def validated_measurement(
         raise CheckerInputError(f"{source}: invalid {name} {description}")
     if count == 0:
         consistent = percent == 0
+        expected_percent = 0.0
     else:
         expected_percent = covered / count * 100.0
         consistent = abs(percent - expected_percent) <= COVERAGE_PERCENT_TOLERANCE
     if not consistent:
         raise CheckerInputError(f"{source}: inconsistent {name} {description}")
-    return percent, covered, count
+    return expected_percent, covered, count
 
 
 def metric(summary: Any, name: str, source: str) -> tuple[float, int, int]:
@@ -233,8 +234,9 @@ def meets_threshold(name: str, percent: float, threshold: float) -> bool:
     return percent >= threshold if name == "functions" else percent > threshold
 
 
-def failing_metric(summary: Any, name: str, threshold: float, source: str) -> str | None:
-    percent, covered, count = metric(summary, name, source)
+def failing_metric(
+    name: str, percent: float, covered: int, count: int, threshold: float
+) -> str | None:
     if meets_threshold(name, percent, threshold):
         return None
     operator = ">=" if name == "functions" else ">"
@@ -323,9 +325,15 @@ def check_coverage_files(
     )
     selected = selected_sources(root, source_dirs)
     exempt = set().union(*exemptions.values()) if exemptions else set()
+    classified = set().union(*non_executable.values()) if non_executable else set()
+    conflicting = exempt & classified
+    if conflicting:
+        raise CheckerInputError(
+            "coverage policy classifies files as both 'threshold_exempt_files' and "
+            "'non-executable-files.json': " + ", ".join(sorted(conflicting))
+        )
     override_path = metric_overrides_path or root / "scripts/coverage-metric-overrides.json"
     overrides = metric_overrides(load_json(override_path, "metric override policy"), root, selected & exempt)
-    classified = set().union(*non_executable.values()) if non_executable else set()
     configured_paths = exempt | classified
     unknown = configured_paths - selected
     if unknown:
@@ -365,7 +373,7 @@ def check_coverage_files(
                 if percent < minimum:
                     failures.append(f"{name}={percent:.2f}% ({covered}/{count}; requires >={minimum:.2f}%)")
             else:
-                failure = failing_metric(summary, name, thresholds[name], source)
+                failure = failing_metric(name, percent, covered, count, thresholds[name])
                 if failure is not None:
                     failures.append(failure)
         if failures:

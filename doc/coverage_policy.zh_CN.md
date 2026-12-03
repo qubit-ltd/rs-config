@@ -41,8 +41,12 @@ CI 的 `coverage-files` job 会下载 `rust-ci` job 生成的 `coverage-reports`
 - regions 高于 85%。
 
 每个被选中的生产文件都必须出现在报告中，且 functions、lines、regions 三项计数均有效，
-包括配置了指标下限的文件。百分比必须与 `covered / count * 100` 相差不超过 `1e-10`
-个百分点；分母为零时，covered 和 percent 都必须为零。历史 sidecar 证据也执行相同的一致性检查。
+包括配置了指标下限的文件。同一文件不能同时列入 `threshold_exempt_files` 和
+`non-executable-files.json`；这种冲突策略会在检查报告 summary 前被拒绝。百分比必须与
+`covered / count * 100` 相差不超过 `1e-10` 个百分点；分母为零时，covered 和 percent 都必须为零。
+通过一致性检查后，所有阈值判定、override 下限、统计和诊断统一使用 `covered / count * 100`
+（分母为零时精确使用零）。报告百分比只用于验证输入，不参与覆盖率判定。历史 sidecar 证据也执行
+相同的一致性检查，其百分比同样只用于验证输入，不参与覆盖率判定。
 没有 override 时，functions 至少为 95%，lines 必须高于 90%，
 regions 必须高于 85%。sidecar 下限只应用于明确列出的指标，并使用包含边界的 `>=`；
 其他指标继续使用正常门槛。只有指标低于正常门槛时才使用 override，因此已满足正常规则的

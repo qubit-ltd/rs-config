@@ -144,6 +144,34 @@ class CoverageFileCheckerTests(unittest.TestCase):
             ("src/low.rs: configured exemption is absent from the coverage report",),
         )
 
+    def test_conflicting_classifications_fail_before_report_validation(self) -> None:
+        for low_summary in (summary(100, 100, 100), summary(20, 20, 20), None,
+                            {"functions": summary(100, 100, 100)["functions"]}):
+            with self.subTest(summary=low_summary):
+                paths = self.write_inputs([
+                    ("src/checked.rs", summary(100, 100, 100)),
+                    ("src/low.rs", low_summary),
+                ], ["src/low.rs"], {"src/low.rs": self.override({"functions": 78})})
+                classification_path = self.root / ".infra/coverage/non-executable-files.json"
+                classification = json.loads(classification_path.read_text(encoding="utf-8"))
+                classification["qubit-config"].append({
+                    "path": "src/low.rs", "reason": "mistakenly classified as non-executable",
+                })
+                classification_path.write_text(json.dumps(classification), encoding="utf-8")
+                with self.assertRaises(self.checker.CheckerInputError) as raised:
+                    self.check(paths)
+                message = str(raised.exception)
+                self.assertIn("src/low.rs", message)
+                self.assertIn("threshold_exempt_files", message)
+                self.assertIn("non-executable-files.json", message)
+
+    def test_classification_separation_keeps_override_and_non_executable_files_valid(self) -> None:
+        paths = self.write_inputs([
+            ("src/checked.rs", summary(100, 100, 100)),
+            ("src/low.rs", summary(78, 91, 86)),
+        ], ["src/low.rs"], {"src/low.rs": self.override({"functions": 78})})
+        self.assertEqual(self.check(paths), self.checker.CheckResult(2, 1, ()))
+
     def test_rejects_malformed_metric_counters(self) -> None:
         malformed = summary(100.0, 100.0, 100.0)
         malformed["lines"]["covered"] = malformed["lines"]["count"] + 1
@@ -320,6 +348,59 @@ class CoverageFileCheckerTests(unittest.TestCase):
                 self.assertEqual(result.exempt_files, 0)
                 self.assertEqual(len(result.errors), 1)
                 self.assertIn(f"{failed_metric}=", result.errors[0])
+
+    def test_count_derived_percent_controls_rounding_boundaries_and_diagnostics(self) -> None:
+        def measured(name: str, covered: int, count: int, percent: float):
+            result = summary(100, 100, 100)
+            result[name] = {"covered": covered, "count": count, "percent": percent}
+            return result
+
+        for name, covered, count, threshold in (
+            ("functions", 95, 100, 95.0),
+            ("lines", 90, 100, 90.0),
+            ("regions", 85, 100, 85.0),
+        ):
+            for delta in (0.0, -5e-11, 5e-11):
+                with self.subTest(metric=name, delta=delta):
+                    values = measured(name, covered, count, threshold + delta)
+                    paths = self.write_inputs([
+                        ("src/checked.rs", summary(100, 100, 100)),
+                        ("src/low.rs", values),
+                    ])
+                    result = self.check(paths)
+                    if name == "functions":
+                        self.assertEqual(result.errors, ())
+                    else:
+                        self.assertEqual(len(result.errors), 1)
+                        self.assertIn(f"{name}={threshold:.2f}% ({covered}/{count};", result.errors[0])
+
+                    paths = self.write_inputs([
+                        ("src/checked.rs", summary(100, 100, 100)),
+                        ("src/low.rs", values),
+                    ], ["src/low.rs"], {"src/low.rs": self.override({name: threshold})})
+                    result = self.check(paths)
+                    self.assertEqual(result.errors, ())
+                    self.assertEqual(result.exempt_files, 0 if name == "functions" else 1)
+
+        paths = self.write_inputs([
+            ("src/checked.rs", summary(100, 100, 100)),
+            ("src/low.rs", measured("functions", 8911, 10000, 89.11 - 5e-11)),
+        ], ["src/low.rs"], {"src/low.rs": self.override({"functions": 89.11})})
+        result = self.check(paths)
+        self.assertEqual(result.exempt_files, 1)
+        self.assertEqual(result.errors, ())
+
+        paths = self.write_inputs([
+            ("src/checked.rs", summary(100, 100, 100)),
+            ("src/low.rs", measured("functions", 94, 100, 94.0 - 5e-11)),
+        ], ["src/low.rs"], {"src/low.rs": self.override({"functions": 95.0})})
+        self.assertIn("functions=94.00% (94/100; requires >=95.00%)", self.check(paths).errors[0])
+
+        paths = self.write_inputs([
+            ("src/checked.rs", summary(100, 100, 100)),
+            ("src/low.rs", measured("lines", 90, 100, 90.0 + 5e-11)),
+        ], ["src/low.rs"], {"src/low.rs": self.override({"lines": 89.0})})
+        self.assertEqual(self.check(paths).exempt_files, 1)
 
     def test_override_below_minimum_and_zero_coverage_fail(self) -> None:
         entry = self.override({"functions": 78.0})

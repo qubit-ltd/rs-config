@@ -46,9 +46,16 @@ these thresholds for each non-exempt source file:
 
 Every selected production file must be present in the report with valid
 functions, lines, and regions counters, including files with metric overrides.
-Each percentage must agree with `covered / count * 100` within `1e-10`
-percentage points; a zero denominator requires zero covered items and zero
-percent. The same consistency check applies to historical sidecar evidence.
+A file cannot be listed in both `threshold_exempt_files` and
+`non-executable-files.json`; this conflicting policy is rejected before report
+summaries are inspected. Each percentage must agree with
+`covered / count * 100` within `1e-10` percentage points; a zero denominator
+requires zero covered items and zero percent. After this consistency check,
+`covered / count * 100` (or exactly zero for a zero denominator) is the value
+used for every threshold decision, override minimum, statistic, and diagnostic.
+The reported percentage only validates the input and never decides coverage.
+The same consistency check applies to historical sidecar evidence, whose
+percentages also validate input rather than decide coverage.
 Without an override, functions must be at least 95%, lines greater than 90%,
 and regions greater than 85%. A sidecar minimum applies only to its named
 metric and is inclusive (`>=`); every other metric keeps its normal threshold.
