@@ -369,10 +369,11 @@ errors, and non-defaultable collection-item missing errors stop immediately;
 they do not advance to a later key or get hidden by a default. See [`ConfigNames`](../src/key/config_names.rs)
 and the [`ConfigError` reference](https://docs.rs/qubit-config/latest/qubit_config/enum.ConfigError.html).
 For an invalid candidate, `path()` identifies the rejected key and
-`candidate_paths()` is `None`. When every legal candidate is missing,
-`candidate_paths()` contains the keys in lookup order; `path()` is not the
-candidate-list accessor. This holds for root readers and relative
-`ConfigSection` readers.
+`candidate_paths()` is `None`. When every legal candidate is missing, only a
+required candidate read reports the keys in lookup order through
+`candidate_paths()`. Optional candidate reads return `None`, and defaulted
+candidate reads return the supplied default. `path()` is not the candidate-list
+accessor. This holds for root readers and relative `ConfigSection` readers.
 
 ### Use read-only readers and sections
 

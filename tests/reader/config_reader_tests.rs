@@ -942,6 +942,28 @@ fn test_root_and_section_validate_all_candidate_keys_before_lookup() {
         missing.candidate_paths(),
         Some(["absent".to_owned(), "also.absent".to_owned()].as_slice())
     );
+
+    fn assert_exhausted_candidates(
+        reader: &impl ConfigReader,
+        keys: [&str; 2],
+        expected_paths: [&str; 2],
+    ) {
+        assert_eq!(reader.get_optional_any::<i32>(keys).unwrap(), None);
+        assert_eq!(reader.get_any_or::<i32>(keys, 99).unwrap(), 99);
+        let error = reader.get_any::<i32>(keys).unwrap_err();
+        assert_eq!(error.path(), None);
+        assert_eq!(
+            error.candidate_paths(),
+            Some(expected_paths.map(str::to_owned).as_slice())
+        );
+    }
+
+    assert_exhausted_candidates(&config, ["absent", "also.absent"], ["absent", "also.absent"]);
+    assert_exhausted_candidates(
+        &config.section("service").unwrap(),
+        ["absent", "also.absent"],
+        ["service.absent", "service.also.absent"],
+    );
 }
 
 #[test]
@@ -1200,6 +1222,31 @@ fn test_optional_reads_classify_custom_conversion_missing() {
             .unwrap()
             .is_none()
     );
+}
+
+#[test]
+fn test_empty_stored_vector_can_be_defaultable_for_custom_conversion() {
+    #[derive(Debug, PartialEq)]
+    struct NonEmptyInts(Vec<i32>);
+
+    impl FromConfig for NonEmptyInts {
+        fn from_config(property: &Property, ctx: &ConfigParseContext<'_>) -> ConfigResult<Self> {
+            let values = Vec::<i32>::from_config(property, ctx)?;
+            if values.is_empty() {
+                return Err(ConfigError::from_data_conversion_error(
+                    ctx.key(),
+                    DataConversionError::missing(DataType::String, DataType::Int32),
+                ));
+            }
+            Ok(Self(values))
+        }
+    }
+
+    let mut config = Config::new();
+    config.set("empty", Vec::<i32>::new()).unwrap();
+
+    assert_eq!(config.get_optional::<NonEmptyInts>("empty").unwrap(), None);
+    assert_eq!(config.get_or("empty", NonEmptyInts(vec![7])).unwrap(), NonEmptyInts(vec![7]));
 }
 
 #[test]
