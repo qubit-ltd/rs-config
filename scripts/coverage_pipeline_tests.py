@@ -541,6 +541,78 @@ class CoveragePipelineTests(unittest.TestCase):
         self.assertEqual(list(self.root.glob(".coverage-run.??????")), [])
         self.assertFalse((self.root / "target/infra/coverage-run.lock").exists())
 
+    def test_parent_ci_nested_siblings_reject_and_retry_without_moving_report(self) -> None:
+        original = b"parent report before nested siblings\x00\n"
+        (self.root / "coverage.json").write_bytes(original)
+        collector_manager = self.root / "collector-manager"
+        self.assertTrue((self.root / "manager").replace(collector_manager))
+        self.write_script("manager", """
+            #!/usr/bin/env bash
+            set -euo pipefail
+            if [[ " $* " == *" check "* ]]; then
+                if [[ "${TEST_NESTED_SIBLINGS:-0}" == 1 ]]; then
+                    child_env=(env TEST_NESTED_SIBLINGS=0 TEST_COVERAGE_MODE=low-block)
+                    "${child_env[@]}" bash "$TEST_NESTED_WRAPPER" --check-project-files >"$TEST_A_STDOUT" 2>"$TEST_A_STDERR" &
+                    a_pid=$!
+                    for _ in $(seq 1 1000); do
+                        [[ -e "$TEST_READY" ]] && break
+                        kill -0 "$a_pid"
+                        sleep 0.01
+                    done
+                    [[ -e "$TEST_READY" ]]
+                    cp "$TEST_REPORT" "$TEST_A_REPORT"
+                    set +e
+                    env TEST_NESTED_SIBLINGS=0 TEST_COVERAGE_MODE=success bash "$TEST_NESTED_WRAPPER" --check-project-files >"$TEST_B_STDOUT" 2>"$TEST_B_STDERR"
+                    b_status=$?
+                    set -e
+                    [[ $b_status -ne 0 ]]
+                    grep -q 'coverage is already running' "$TEST_B_STDERR"
+                    cmp -s "$TEST_REPORT" "$TEST_A_REPORT"
+                    [[ "$(cat "$TEST_LOG")" == low-block ]]
+                    : > "$TEST_RELEASE"
+                    set +e
+                    wait "$a_pid"
+                    a_status=$?
+                    set -e
+                    [[ $a_status -ne 0 ]]
+                    grep -q 'functions=20.00%' "$TEST_A_STDERR"
+                    env TEST_NESTED_SIBLINGS=0 TEST_COVERAGE_MODE=success bash "$TEST_NESTED_WRAPPER" --check-project-files
+                    exit 0
+                fi
+                exit 0
+            fi
+            exec "$TEST_COLLECTOR_MANAGER" "$@"
+        """)
+        environment = self.fixture_environment()
+        environment.update({
+            "TEST_NESTED_SIBLINGS": "1",
+            "TEST_NESTED_WRAPPER": str(self.root / ".infra/bin/coverage.sh"),
+            "TEST_COLLECTOR_MANAGER": str(collector_manager),
+            "TEST_COVERAGE_MODE": "success",
+            "TEST_LOG": str(self.log),
+            "TEST_REPORT": str(self.root / "coverage.json"),
+            "TEST_REPORT_WRITER": str(self.root / "write_report.py"),
+            "TEST_SOURCE": str(self.root / "src/app.rs"),
+            "TEST_READY": str(self.root / "target/infra/collector.ready"),
+            "TEST_RELEASE": str(self.root / "target/infra/collector.release"),
+            "TEST_A_REPORT": str(self.root / "first-child-report.json"),
+            "TEST_A_STDOUT": str(self.root / "first-child.stdout"),
+            "TEST_A_STDERR": str(self.root / "first-child.stderr"),
+            "TEST_B_STDOUT": str(self.root / "second-child.stdout"),
+            "TEST_B_STDERR": str(self.root / "second-child.stderr"),
+            "RS_INFRA_SHARED_ROOT": str(self.shared_root),
+            "RS_INFRA_TOOLS_BIN": str(self.root / "manager"),
+        })
+        result = subprocess.run(["bash", str(self.root / ".infra/bin/ci-check.sh")], cwd=self.root, env=environment, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.log.read_text(encoding="utf-8").splitlines(), ["low-block", "success"])
+        first_report = json.loads((self.root / "first-child-report.json").read_text(encoding="utf-8"))
+        self.assertEqual(first_report["data"][0]["files"][0]["summary"]["functions"]["percent"], 20)
+        report = json.loads((self.root / "coverage.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["data"][0]["files"][0]["summary"]["functions"]["percent"], 100)
+        self.assertEqual(list(self.root.glob(".coverage-run.??????")), [])
+        self.assertFalse((self.root / "target/infra/coverage-run.lock").exists())
+
     def test_missing_report_fails_even_when_old_report_is_restored(self) -> None:
         (self.root / "coverage.json").write_text("stale report", encoding="utf-8")
         result = self.run_wrapper("missing")
