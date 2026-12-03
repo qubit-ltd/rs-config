@@ -15,10 +15,15 @@
 /// first candidate that is not effectively missing under the active read
 /// policy. Thus, an invalid later candidate returns
 /// [`ConfigError::InvalidKey`](crate::ConfigError::InvalidKey) even when an
-/// earlier candidate has a value. Once a key is selected, conversion or
-/// interpolation errors stop the search; a concrete empty collection is
-/// present. See [`ConfigReader::get_any`](crate::ConfigReader::get_any) for
-/// lookup semantics.
+/// earlier candidate has a value. Once a key is selected, a custom
+/// conversion's defaultable `ValueMissing` is treated as missing and advances
+/// to the next candidate. Other conversion and interpolation errors, and
+/// non-defaultable collection-item missing errors, stop the search; a concrete
+/// empty collection is present. For an invalid candidate, `path()` returns the
+/// original invalid key and `candidate_paths()` is `None`. If every valid
+/// candidate is missing,
+/// a required read reports candidate paths in lookup order. See
+/// [`ConfigReader::get_any`](crate::ConfigReader::get_any) for lookup semantics.
 ///
 /// # Examples
 ///

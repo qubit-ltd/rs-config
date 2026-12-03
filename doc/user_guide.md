@@ -347,13 +347,14 @@ The important missing-value rules are:
 - a missing key is handled by `get_optional`, `get_or`, and their multi-key variants;
 - an unset property or a scalar blank string can be effectively missing under the active `ReadPolicy`;
 - an explicit empty collection is present, so `get_optional_list` returns `Some(Vec::new())`;
-- a present value that cannot be converted returns an error immediately.
+- an ordinary conversion failure or a non-defaultable collection-item missing
+  error returns immediately.
 
 A custom `FromConfig` may report a `ValueMissing` that is defaultable for
-conversion. Optional and defaulted single-key reads treat that case as missing,
-and multi-candidate reads can continue to the next key. A required single-key
-read returns the original error. Non-defaultable collection-element missing
-errors, ordinary conversion failures, and interpolation failures stop
+conversion. Optional reads treat it as missing, defaulted reads use the
+fallback, and multi-candidate reads continue to the next key. A required
+single-key read returns the original error. Non-defaultable collection-element
+missing errors, ordinary conversion failures, and interpolation failures stop
 immediately; none are hidden by a default or fallback key.
 
 For candidate names, use `get_any`, `get_optional_any`, or `get_any_or` and their
@@ -361,9 +362,11 @@ interpolated variants. The reader first validates every supplied key in input
 order, then looks up values in priority order. Therefore
 `get_any(["preferred", "invalid..fallback"])` returns `ConfigError::InvalidKey`
 even when `preferred` exists. A legal later key is checked only after a valid
-preferred key is absent or effectively missing. Once a value is selected, its
-conversion or interpolation error is returned immediately; it does not advance
-to a later key or get hidden by a default. See [`ConfigNames`](../src/key/config_names.rs)
+preferred key is absent or effectively missing. For a candidate whose custom
+conversion returns a defaultable `ValueMissing`, the reader treats that result
+as missing and tries the next key. Other conversion errors, interpolation
+errors, and non-defaultable collection-item missing errors stop immediately;
+they do not advance to a later key or get hidden by a default. See [`ConfigNames`](../src/key/config_names.rs)
 and the [`ConfigError` reference](https://docs.rs/qubit-config/latest/qubit_config/enum.ConfigError.html).
 For an invalid candidate, `path()` identifies the rejected key and
 `candidate_paths()` is `None`. When every legal candidate is missing,
@@ -534,8 +537,11 @@ scope whose source-count budget rejected the charge.
 The fixed 256-edge composite-depth guard is a separate case:
 `source_id()` identifies the child that was not entered, and
 `source_budget_id()` carries the root label to help locate the execution tree.
-This root label is diagnostic context, not an adjustable budget threshold. Flatten a deeper composition while preserving
-source order, merge boundaries, and final-property checks. Every nested scope
+This root label is diagnostic context, not an adjustable budget threshold.
+Remove redundant wrappers from a deeper composition only while preserving
+source order, required local-budget groups, merge boundaries, and final-property
+checks. A retained group keeps its local limits; fully flattening places its
+leaves under the outer budget. Every nested scope
 keeps its local limits, and each enclosing scope accumulates charges for the
 nested composite and all descendants. Splitting a source therefore cannot
 reset an ancestor's cumulative budget. Each child is fully loaded before its
@@ -1232,9 +1238,12 @@ does not make arbitrarily deep chains safe for the
 thread stack. Independently, the executor rejects built-in composite dispatch
 beyond 256 active child edges (root depth zero) as `SourceLimitExceeded` with
 `SourceLimitKind::SourceNestingDepth`; this fixed guard cannot be raised or
-disabled. Flatten deeper compositions to preserve source order, override rules,
-and final-property checks. The guard does not cover custom sources that recurse
-on their own or guarantee safe destruction for arbitrary custom source trees.
+disabled. Remove redundant wrappers from deeper compositions only while
+preserving source order, required local-budget groups, override rules, merge
+boundaries, and final-property checks. A retained group keeps its local budget;
+fully flattening places its leaves under the outer budget. The guard does not
+cover custom sources that recurse on their own or guarantee safe destruction
+for arbitrary custom source trees.
 Keep conservative finite source-count limits as well.
 A deep tree can shed redundant wrappers while retaining a subgroup that owns a
 required local budget or merge boundary. The regression
@@ -1377,7 +1386,12 @@ tree. For details, see the [ordinary data-charge attribution](#source-data-budge
 [source-count attribution](#source-count-attribution), and
 [fixed depth-guard attribution](#composite-depth-attribution) explanations.
 
-`candidate_paths()` is useful for `get_any` failures because a multi-key error can contain several ordered paths. `source_index()` identifies an element position when a collection conversion reports one.
+For candidate reads, an `InvalidKey` error returns the original invalid key from
+`path()` and has no `candidate_paths()`. When all valid candidates are missing,
+a required read reports their root-relative paths in lookup order through
+`candidate_paths()`. See [candidate-key reads](#write-and-read-values)
+for validation and lookup order. `source_index()` identifies an element
+position when a collection conversion reports one.
 
 Use `ConfigError::source_location()` to inspect a source parse error's optional
 physical location without parsing its display message:
@@ -1411,7 +1425,11 @@ Diagnostics should use `kind()`, `path()`, and candidate paths for program logic
 
 ### A default was not used
 
-Check whether the key exists and contains a value. Defaults apply only to a missing or effectively missing key. If the key exists but cannot be converted to the target type, `get_or` returns `ConversionError` immediately. See [Errors and Diagnostics](#errors-and-diagnostics) for the distinction between missing values and conversion failures.
+Check whether the key exists and contains a value. Defaults apply to missing
+values, including a custom conversion's defaultable `ValueMissing`; ordinary
+conversion and interpolation errors still return immediately. See
+[Errors and Diagnostics](#errors-and-diagnostics) for candidate error paths and
+the distinction between missing values and conversion failures.
 
 ### `${...}` remained unchanged
 
@@ -1447,8 +1465,10 @@ identifies the rejecting local or aggregate scope. For source-count failures,
 including a custom source using `SourceLoadContext::consume_sources`. The fixed
 depth guard reports the child that was not entered and uses the root label as
 `source_budget_id()` to locate the execution tree; that label is not an
-adjustable threshold. Flatten deeper compositions to preserve source order,
-merge boundaries, overrides, and final-property checks. Splitting a source may
+adjustable threshold. Remove redundant wrappers only while preserving source
+order, required local-budget groups, merge boundaries, overrides, and
+final-property checks. A retained group keeps its local budget; fully flattening
+places its leaves under the outer budget. Splitting a source may
 help with a child-local cumulative limit only if every enclosing composite still admits
 the total input. It does not reset ancestor budgets or solve every resource
 dimension. For an aggregate limit, reduce the total input or adjust that
