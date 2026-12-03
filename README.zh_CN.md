@@ -275,6 +275,30 @@ Wire V1 保持不变。
 
 ## 测试
 
+生成的 `.infra/bootstrap-source.json` 记录 `./update-infra.sh` 安装的
+`rs-infra-tools` 完整来源提交、软件包摘要、共享配置摘要、受管文件摘要和执行位。
+Cargo 本地路径清单 `.infra/ci/local-path-dependencies.tsv` 只列 Rust 项目依赖
+（`rs-datatype` 和 `rs-value`）；基础设施工具由 bootstrap 解析。
+
+普通基础设施命令无需来源覆盖变量，会解析当前 `rs-infra-tools` `main` 提交，并使用
+其缓存 checkout 与 manager 二进制。固定验收时应显式同时固定来源 checkout 和 manager
+可执行文件：
+
+```bash
+RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools \
+RS_INFRA_TOOLS_BIN=/path/to/rs-infra-tools/target/release/rs-infra-tools \
+  ./.infra/bin/prepare-local-path-dependencies.sh --check-locked
+```
+
+需要固定 manager 时，对 `./.infra/bin/ci-check.sh` 和
+`./scripts/check-project-coverage.sh` 使用相同的两个变量。T2 覆盖率流水线夹具也可直接
+通过共享 helper 来源运行：
+
+```bash
+RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools \
+  python3 -B scripts/coverage_pipeline_tests.py
+```
+
 使用本地基础设施命令前，请先在仓库根目录准备固定版本的路径依赖：
 
 ```bash
@@ -287,20 +311,20 @@ Wire V1 保持不变。
 <a id="local-path-checkout-recovery"></a>
 ### 本地依赖 checkout 不匹配时的恢复方法
 
-如果现有开发 checkout 被占用、来源或 SHA 不符，或包含未提交改动，请先新建一个隔离的
+如果现有 Cargo 项目依赖 checkout 被占用、来源或 SHA 不符，或包含未提交改动，请先新建隔离的
 `rs-config` checkout，再按这个候选 checkout 的
-[`.infra/ci/local-path-dependencies.tsv`](.infra/ci/local-path-dependencies.tsv) 安排依赖。
-使用相对路径为 `../../rust-infra/rs-infra-tools` 的行。该 TSV 是相对路径、预期 GitHub 仓库身份和固定 SHA 的依据。仓库 origin 可使用 HTTPS
+[`.infra/ci/local-path-dependencies.tsv`](.infra/ci/local-path-dependencies.tsv) 安排 Cargo 项目依赖。
+该 TSV 当前只包含 `rs-datatype` 和 `rs-value` 的相对路径、预期 GitHub 仓库身份和固定 SHA；基础设施工具由上文所述 bootstrap 解析。仓库 origin 可使用 HTTPS
 （`https://github.com/qubit-ltd/<repository>.git`）、SCP SSH
 （`git@github.com:qubit-ltd/<repository>.git`）或 SSH URI
 （`ssh://git@github.com/qubit-ltd/<repository>.git`）。目录布局为：
 
 ```text
 <隔离根>/rust-common/{rs-config,rs-value,rs-datatype}
-<隔离根>/rust-infra/{rs-infra-tools,rs-infra-ci}
+<隔离根>/rust-infra/{rs-infra-tools,rs-infra-ci}（可选来源，用于固定验收）
 ```
 
-在这些相对位置放置 TSV 指定提交的干净依赖 checkout；也可以先留空缺位置，让准备脚本补齐。
+在这些相对位置放置 TSV 指定提交的干净 Cargo 依赖 checkout；也可以先留空缺位置，让准备脚本补齐。
 然后从隔离的 `rs-config` 根目录运行准备脚本，以及后续的 CI、覆盖率或对齐命令：
 
 ```bash

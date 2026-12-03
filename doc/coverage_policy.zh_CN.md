@@ -7,11 +7,27 @@
 
 ## 强制规则
 
+生成的 `.infra/bootstrap-source.json` 记录已安装的 `rs-infra-tools` 提交、软件包和共享
+配置摘要、受管文件摘要及执行位。Cargo 本地路径清单只包含项目 crate `rs-datatype` 与
+`rs-value`；bootstrap 工具自行解析来源。普通基础设施命令解析当前上游 `main` 提交并使用
+缓存 manager。固定验收应同时注入来源根目录和可执行文件：
+
+```text
+RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools
+RS_INFRA_TOOLS_BIN=/path/to/rs-infra-tools/target/release/rs-infra-tools
+```
+
+将这两个变量传给 `./.infra/bin/prepare-local-path-dependencies.sh --check-locked`、
+`./.infra/bin/ci-check.sh` 或 `./scripts/check-project-coverage.sh`。直接运行 T2
+覆盖率流水线测试时，通过以下变量选择 helper 来源：
+
+```text
+RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools python3 -B scripts/coverage_pipeline_tests.py
+```
+
 使用本地覆盖率基础设施前，请先在仓库根目录执行
 [`./.infra/bin/prepare-local-path-dependencies.sh`](../README.zh_CN.md#测试)，准备固定版本的路径依赖。
-候选 [`.infra/ci/local-path-dependencies.tsv`](../.infra/ci/local-path-dependencies.tsv) 定义相对目录、预期 GitHub 仓库身份和固定 SHA；使用相对路径为 `../../rust-infra/rs-infra-tools` 的行。
-已有 checkout 必须具有匹配的 origin 与 `HEAD`，且工作区干净。origin 可使用 HTTPS、SCP SSH 或
-`ssh://git@github.com/` 形式。如果本地已有 checkout 不符合要求，
+候选 `.infra/ci/local-path-dependencies.tsv` 定义 Cargo 项目依赖的相对目录、预期 GitHub 仓库身份和固定 SHA，当前包含 `rs-datatype` 与 `rs-value`。基础设施工具由 bootstrap 解析：普通命令使用上游 `main`，固定运行使用上文记录的来源根目录和二进制变量。如果本地已有 Cargo 依赖 checkout 不符合要求，
 请按[本地依赖 checkout 不匹配时的恢复方法](../README.zh_CN.md#local-path-checkout-recovery)准备隔离布局；
 该步骤也说明相对目录布局及如何保留原开发副本。
 

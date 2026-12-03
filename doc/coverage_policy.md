@@ -8,16 +8,37 @@ production, then applies its own file-level policy to `src/`.
 
 ## Enforcement
 
+The generated `.infra/bootstrap-source.json` records the installed
+`rs-infra-tools` revision, package and shared-configuration digests, managed
+file digests, and executable bits. The Cargo local-path list contains only the
+project crates `rs-datatype` and `rs-value`; bootstrap tooling resolves its own
+source. Normal infrastructure commands resolve the current upstream `main`
+revision and use its cached manager. Fixed validation runs inject both the
+source root and executable:
+
+```text
+RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools
+RS_INFRA_TOOLS_BIN=/path/to/rs-infra-tools/target/release/rs-infra-tools
+```
+
+Pass both variables to `./.infra/bin/prepare-local-path-dependencies.sh
+--check-locked`, `./.infra/bin/ci-check.sh`, or
+`./scripts/check-project-coverage.sh`. To run the T2 coverage-pipeline tests
+directly, select their helper source with:
+
+```text
+RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools python3 -B scripts/coverage_pipeline_tests.py
+```
+
 Before using local coverage infrastructure, prepare the dependencies from the
 rs-config root as described in the README's
 [recovery steps for an existing local checkout](../README.md#recovering-from-an-existing-local-checkout).
-That candidate's
-[`.infra/ci/local-path-dependencies.tsv`](../.infra/ci/local-path-dependencies.tsv)
-defines the relative layout, expected GitHub repository identities, and fixed
-SHAs. Use the row whose relative path is `../../rust-infra/rs-infra-tools`. An
-existing checkout must have the expected origin and pinned `HEAD`, with a clean
-working tree. Equivalent origins may use HTTPS, SCP SSH, or `ssh://git@github.com/`.
-Run the normal coverage entrypoint below from that same rs-config root.
+That candidate's `.infra/ci/local-path-dependencies.tsv` defines Cargo project
+dependency paths, expected GitHub repository identities, and fixed SHAs; its
+rows are `rs-datatype` and `rs-value`. Infrastructure tooling is resolved by
+bootstrap. Normal commands resolve upstream `main`; fixed runs use the explicit
+source and binary variables documented above. Run the normal coverage
+entrypoint below from that same rs-config root.
 
 Run the complete local coverage flow with:
 

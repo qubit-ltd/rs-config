@@ -304,27 +304,57 @@ add a reverse business-struct-to-configuration serializer. Wire V1 is unchanged.
 
 ## Testing
 
+The generated `.infra/bootstrap-source.json` records the exact
+`rs-infra-tools` source revision, package digest, shared configuration
+digests, managed-file digests, and executable bits installed by
+`./update-infra.sh`. The Cargo local-path list
+`.infra/ci/local-path-dependencies.tsv` contains only Rust project dependencies
+(`rs-datatype` and `rs-value`); infrastructure tools are resolved by the
+bootstrap.
+
+Normal infrastructure commands need no source overrides. They resolve the
+current `rs-infra-tools` `main` revision and use its cached checkout and
+manager binary. For a fixed validation run, pin both the source checkout and
+manager executable explicitly:
+
+```bash
+RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools \
+RS_INFRA_TOOLS_BIN=/path/to/rs-infra-tools/target/release/rs-infra-tools \
+  ./.infra/bin/prepare-local-path-dependencies.sh --check-locked
+```
+
+Use the same two variables with `./.infra/bin/ci-check.sh` and
+`./scripts/check-project-coverage.sh` when they must use that fixed manager.
+The T2 coverage-pipeline fixture can also be run directly with its shared
+helper source selected explicitly:
+
+```bash
+RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools \
+  python3 -B scripts/coverage_pipeline_tests.py
+```
+
 ### Recovering from an existing local checkout
 
 The candidate rs-config checkout's
 [`.infra/ci/local-path-dependencies.tsv`](.infra/ci/local-path-dependencies.tsv)
-is the source of truth for dependency paths, expected repository identities, and
-fixed SHAs. Use the row whose relative path is
-`../../rust-infra/rs-infra-tools`. An existing checkout is accepted only when
-its `origin` identifies the expected GitHub repository, its `HEAD` equals the
-pinned SHA, and its working tree is clean. GitHub origins may use HTTPS
+is the source of truth for Cargo project dependency paths, expected repository
+identities, and fixed SHAs (`rs-datatype` and `rs-value`). Infrastructure
+tooling is resolved by bootstrap as described above. An existing checkout is
+accepted only when its `origin` identifies the expected GitHub repository, its
+`HEAD` equals the pinned SHA, and its working tree is clean. GitHub origins may
+use HTTPS
 (`https://github.com/qubit-ltd/<repository>.git`), SCP SSH
 (`git@github.com:qubit-ltd/<repository>.git`), or SSH URI
 (`ssh://git@github.com/qubit-ltd/<repository>.git`) forms.
 
 If an existing local checkout does not meet those requirements, first create
-an isolated rs-config checkout. Place clean checkouts at the exact pinned
-relative paths from that candidate's TSV, or let the prepare script fill
-missing positions. For this layout the positions are:
+an isolated rs-config checkout. Place clean Cargo dependency checkouts at the
+exact pinned relative paths from that candidate's TSV, or let the prepare
+script fill missing positions. For this layout the positions are:
 
 ```text
 <isolation-root>/rust-common/{rs-config,rs-value,rs-datatype}
-<isolation-root>/rust-infra/{rs-infra-tools,rs-infra-ci}
+<isolation-root>/rust-infra/{rs-infra-tools,rs-infra-ci} (optional sources for fixed validation)
 ```
 
 The prepare script rejects an existing checkout with the wrong origin, SHA, or
