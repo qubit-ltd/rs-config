@@ -355,7 +355,15 @@ conversion. Optional reads treat it as missing, defaulted reads use the
 fallback, and multi-candidate reads continue to the next key. A required
 single-key read returns the original error. Non-defaultable collection-element
 missing errors, ordinary conversion failures, and interpolation failures stop
-immediately; none are hidden by a default or fallback key.
+immediately; none are hidden by a default or fallback key. For interpolated
+scalar strings, the reader expands the text before applying the blank-string
+policy, so text that expands to whitespace can be treated as missing. Built-in
+collection conversions expand string elements one at a time. An empty `Vec<T>`
+is a successful value, while an empty collection read as a built-in scalar is a
+conversion error. A failed collection element is a hard error. A custom
+`FromConfig` receives the original `Property` and the reader-provided
+`ConfigParseContext`, so it can apply its own conversion and missing-value
+rules.
 
 For candidate names, use `get_any`, `get_optional_any`, or `get_any_or` and their
 interpolated variants. Candidate reads have two ordered phases: the reader
@@ -377,7 +385,7 @@ do not advance to a later key or get hidden by a default. In particular, an
 empty stored collection converted to a built-in scalar target is an error and
 does not fall through to another candidate; reading it as a collection keeps
 the empty collection as a successful value. See [`ConfigNames`](../src/key/config_names.rs)
-and the [`ConfigError` reference](https://docs.rs/qubit-config/latest/qubit_config/enum.ConfigError.html).
+and the [`ConfigError` reference](https://docs.rs/qubit-config/latest/qubit_config/error/enum.ConfigError.html#method.candidate_paths).
 For an invalid candidate, `path()` identifies the rejected key and
 `candidate_paths()` is `None`. When every legal candidate is missing, only a
 required candidate read reports the keys in lookup order through

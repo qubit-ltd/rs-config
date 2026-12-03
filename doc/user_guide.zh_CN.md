@@ -348,7 +348,11 @@ fn main() -> Result<(), ConfigError> {
 其他转换失败、插值失败、资源限制错误，以及不可默认的集合元素缺失都会立即终止查找；不会尝试
 后续候选，也不会被默认值掩盖。特别是，把已存储的空集合转换为内置标量类型会报错，不会回退到
 下一个键；按集合类型读取则会成功返回空集合。详见 [`ConfigNames`](../src/key/config_names.rs)
-和 [`ConfigError` API 文档](https://docs.rs/qubit-config/latest/qubit_config/enum.ConfigError.html)。
+和 [`ConfigError` API 文档](https://docs.rs/qubit-config/latest/qubit_config/error/enum.ConfigError.html#method.candidate_paths)。
+对于插值标量，读取器会先展开文本，再按空白策略判断是否缺失，因此展开后变为空白的内容也可能被视为缺失。
+内置集合转换会逐项展开字符串；空 `Vec<T>` 是成功结果，而将空集合读作内置标量会产生转换错误。
+集合中的任一元素转换失败都会直接报错。自定义 `FromConfig` 会收到原始 `Property` 和读取器提供的
+`ConfigParseContext`，因此可以自行定义转换规则和可默认缺失的条件。
 非法候选键通过 `path()` 取得被拒绝的键，此时 `candidate_paths()` 为 `None`。
 所有合法候选都耗尽时（包括不存在、按策略视为缺失，以及自定义转换返回可默认缺失错误的候选），
 只有必需读取会通过 `candidate_paths()` 按查找顺序报告候选键；可选读取返回 `None`，默认读取返回

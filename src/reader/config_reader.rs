@@ -609,6 +609,7 @@ pub trait ConfigReader: internal::Sealed {
     /// After selection, returns other conversion errors and non-defaultable
     /// collection-item missing errors. A defaultable `ValueMissing` from a
     /// custom conversion is treated as missing and advances to the next key.
+    /// Custom conversions receive the original `Property` and parse context.
     fn get_optional_any<T>(&self, names: impl ConfigNames) -> ConfigResult<Option<T>>
     where
         T: FromConfig,
@@ -645,6 +646,9 @@ pub trait ConfigReader: internal::Sealed {
     /// conversion errors, and non-defaultable collection-item missing errors.
     /// A defaultable `ValueMissing` from a custom conversion is treated as
     /// missing and advances to the next key; interpolation errors stop.
+    /// Scalar blankness is checked after interpolation; collection strings
+    /// expand one element at a time. An empty `Vec<T>` succeeds, while an
+    /// empty collection read as a built-in scalar is an error.
     fn get_optional_any_interpolated<T>(&self, names: impl ConfigNames) -> ConfigResult<Option<T>>
     where
         T: FromConfig,
@@ -684,6 +688,7 @@ pub trait ConfigReader: internal::Sealed {
     /// `ValueMissing` from a custom conversion advances to the next candidate;
     /// other conversion errors and non-defaultable collection-item missing
     /// errors are returned rather than using `default`.
+    /// Custom conversions receive the original `Property` and parse context.
     fn get_any_or<T>(&self, names: impl ConfigNames, default: impl IntoValueDefault<T>) -> ConfigResult<T>
     where
         T: FromConfig,
@@ -724,7 +729,10 @@ pub trait ConfigReader: internal::Sealed {
     /// `ValueMissing` from a custom conversion advances to the next candidate;
     /// other conversion errors, interpolation errors, resource-limit errors,
     /// and non-defaultable collection-item missing errors are returned rather
-    /// than using `default`.
+    /// than using `default`. Scalar blankness is checked after interpolation;
+    /// collection strings expand one element at a time. An empty `Vec<T>`
+    /// succeeds, while an empty collection read as a built-in scalar is an
+    /// error.
     fn get_any_interpolated_or<T>(&self, names: impl ConfigNames, default: impl IntoValueDefault<T>) -> ConfigResult<T>
     where
         T: FromConfig,
