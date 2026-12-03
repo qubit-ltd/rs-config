@@ -97,7 +97,10 @@ reset an ancestor's cumulative budgets. Every child is loaded completely before
 its layer is merged: an earlier internal final conflict stops later children,
 while a parse error in a later child can surface before a final conflict with
 the caller's target is checked. Flattening is safe only when the shallower
-layout preserves required source order, merge boundaries, and final checks.
+layout preserves required source order, merge boundaries, final checks, and
+local budget groups needed to retain intended admission limits. Removing a
+redundant wrapper may change ancestor source-admission counts, so flattening
+does not promise to preserve every ancestor's prior count.
 `test_deep_shallow_and_flat_composites_preserve_distinct_budget_scopes` compares
 a deep tree, a shallower tree that retains the necessary `inner` budget group,
 and a fully flattened layout. Two three-byte leaves fail under the `inner`
