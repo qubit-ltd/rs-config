@@ -12,7 +12,7 @@
 候选 `.infra/ci/local-path-dependencies.tsv` 定义相对目录、预期 GitHub 仓库身份和固定 SHA；已有 checkout
 必须具有匹配的 origin 与 `HEAD`，且工作区干净。origin 可使用 HTTPS、SCP SSH 或
 `ssh://git@github.com/` 形式。当前候选将 `rs-infra-tools` 固定在
-`641c710fa096e4a53c4e6a678c79fd6cdb372b40`。如果本地已有 checkout 不符合要求，
+`a587fe51bbb92d8ade9acfd86c5b4208a446437b`。如果本地已有 checkout 不符合要求，
 请按[本地依赖 checkout 不匹配时的恢复方法](../README.zh_CN.md#local-path-checkout-recovery)准备隔离布局；
 该步骤也说明相对目录布局及如何保留原开发副本。
 

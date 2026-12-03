@@ -286,7 +286,7 @@ Wire V1 保持不变。
 （`https://github.com/qubit-ltd/<repository>.git`）、SCP SSH
 （`git@github.com:qubit-ltd/<repository>.git`）或 SSH URI
 （`ssh://git@github.com/qubit-ltd/<repository>.git`）。当前候选将 `rs-infra-tools` 固定在
-`641c710fa096e4a53c4e6a678c79fd6cdb372b40`；目录布局为：
+`a587fe51bbb92d8ade9acfd86c5b4208a446437b`；目录布局为：
 
 ```text
 <隔离根>/rust-common/{rs-config,rs-value,rs-datatype}

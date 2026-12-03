@@ -308,7 +308,7 @@ If an existing local checkout does not meet those requirements, first create
 an isolated rs-config checkout. Place clean checkouts at the exact pinned
 relative paths from that candidate's TSV, or let the prepare script fill
 missing positions. The current candidate pins `rs-infra-tools` to
-`641c710fa096e4a53c4e6a678c79fd6cdb372b40`; for this layout the positions are:
+`a587fe51bbb92d8ade9acfd86c5b4208a446437b`; for this layout the positions are:
 
 ```text
 <isolation-root>/rust-common/{rs-config,rs-value,rs-datatype}

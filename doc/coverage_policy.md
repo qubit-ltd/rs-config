@@ -16,7 +16,7 @@ layout, expected GitHub repository identities, and fixed SHAs. An existing
 checkout must have the expected origin and pinned `HEAD`, with a clean working
 tree. Equivalent origins may use HTTPS, SCP SSH, or `ssh://git@github.com/`.
 The current candidate pins `rs-infra-tools` to
-`641c710fa096e4a53c4e6a678c79fd6cdb372b40`. Run the normal coverage entrypoint
+`a587fe51bbb92d8ade9acfd86c5b4208a446437b`. Run the normal coverage entrypoint
 below from that same rs-config root.
 
 Run the complete local coverage flow with:
