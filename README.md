@@ -261,7 +261,10 @@ Built-in sources use the controlled loading context and apply local and aggregat
 Custom sources must report external work before doing it, since the framework cannot infer it from
 the finished layer. Composite loading also enforces a fixed maximum of 256 active child-source
 edges (root depth zero), independent of `max_sources`; `SourceLimits::unbounded()` cannot disable
-this executor guard. Flatten deeper compositions. This protects built-in composite dispatch only;
+this executor guard. Remove redundant wrappers from deeper compositions while retaining
+required local budget groups, source order, merge boundaries, and final checks. A retained
+group keeps its local budget; fully flattening moves its leaves under the outer budget. This
+protects built-in composite dispatch only;
 custom recursion remains the custom source's responsibility. TOML and YAML apply parser admission checks before AST construction; YAML
 rejects anchor and alias tokens. `.env` loading preserves variable placeholders literally, final
 properties cannot be overridden, and library-managed loading calls `load_into`. Source limits do

@@ -158,10 +158,18 @@ The default `ReadPolicy` belongs to a `Config` at runtime. `read_with` creates a
 borrowed view with a temporary policy, and nested sections inherit that override.
 Runtime policy is not part of persisted equality or the V1 wire representation.
 
-Defaults apply only when a property is absent or effectively missing under the
-active string policy. They do not hide conversion failures. An explicit empty
-collection remains present. Candidate-key reads inspect names in caller-supplied
-order, while section reads resolve only relative keys beneath the section path.
+Defaults apply when a property is absent or effectively missing under the
+active string policy, or when a custom conversion returns a `ValueMissing`
+marked defaultable for conversion. Optional reads treat that conversion result
+as `None`; default reads use the supplied default; candidate reads continue to
+the next key. Required single-key reads preserve the original error. Ordinary
+conversion errors, interpolation errors, and non-defaultable collection-item
+missing errors stop the read. An explicit empty collection remains present.
+Candidate groups are fully validated in input order before any lookup, then
+values are selected in that order. An invalid-key error's `path()` is the
+original invalid key and `candidate_paths()` is `None`; a required read whose
+valid candidates are all missing reports their root-relative paths in lookup
+order. Section reads resolve only relative keys beneath the section path.
 
 With `BlankStringPolicy::TreatAsMissing`, ordinary scalar blank prechecks may
 return a missing/default result before `FromConfig` starts; conversion
@@ -404,8 +412,11 @@ covered 255/256/257 and 1,025-edge chains and a wide 1,025-child source across
 debug/release, 2/8 MiB stacks, and default/raised/unbounded policies; tested
 chains completed or returned a structured error and reached destruction.
 These single-machine results do not guarantee stack safety on every platform or
-for custom recursion and arbitrary source-tree destruction. Flatten deep
-built-in compositions and keep source-count limits finite and conservative.
+for custom recursion and arbitrary source-tree destruction. Remove redundant
+wrappers from deep built-in compositions while preserving source order,
+required local budget groups, merge boundaries, and final checks. A retained
+group retains its local budget; fully flattening moves those leaves under the
+outer budget. Keep source-count limits finite and conservative.
 
 Source byte, assignment, node, parser-token, and child-source charges are
 cumulative and are committed to local and aggregate scopes only when every

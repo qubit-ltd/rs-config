@@ -56,8 +56,11 @@ pub use composite_config_source_builder::CompositeConfigSourceBuilder;
 /// [`crate::ConfigError::SourceLimitExceeded`] with
 /// [`crate::source::SourceLimitKind::SourceNestingDepth`] and cannot be
 /// disabled by raising `max_sources` or using [`SourceLimits::unbounded`].
-/// Flatten deep source chains when they exceed this bound. The guard does not
-/// control recursion performed by custom sources outside this executor.
+/// Remove redundant wrappers from deep source chains when they exceed this
+/// bound, while retaining required local budget groups, source order, merge
+/// boundaries, and final checks. A retained group keeps its local budget;
+/// fully flattening moves its leaves under the outer budget. The guard does
+/// not control recursion performed by custom sources outside this executor.
 ///
 /// # Examples
 ///

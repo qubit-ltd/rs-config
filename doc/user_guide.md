@@ -1377,7 +1377,12 @@ tree. For details, see the [ordinary data-charge attribution](#source-data-budge
 [source-count attribution](#source-count-attribution), and
 [fixed depth-guard attribution](#composite-depth-attribution) explanations.
 
-`candidate_paths()` is useful for `get_any` failures because a multi-key error can contain several ordered paths. `source_index()` identifies an element position when a collection conversion reports one.
+For candidate reads, an `InvalidKey` error returns the original invalid key from
+`path()` and has no `candidate_paths()`. When all valid candidates are missing,
+a required read reports their root-relative paths in lookup order through
+`candidate_paths()`. See [candidate-key reads](#write-and-read-values)
+for validation and lookup order. `source_index()` identifies an element
+position when a collection conversion reports one.
 
 Use `ConfigError::source_location()` to inspect a source parse error's optional
 physical location without parsing its display message:
@@ -1411,7 +1416,11 @@ Diagnostics should use `kind()`, `path()`, and candidate paths for program logic
 
 ### A default was not used
 
-Check whether the key exists and contains a value. Defaults apply only to a missing or effectively missing key. If the key exists but cannot be converted to the target type, `get_or` returns `ConversionError` immediately. See [Errors and Diagnostics](#errors-and-diagnostics) for the distinction between missing values and conversion failures.
+Check whether the key exists and contains a value. Defaults apply to missing
+values, including a custom conversion's defaultable `ValueMissing`; ordinary
+conversion and interpolation errors still return immediately. See
+[Errors and Diagnostics](#errors-and-diagnostics) for candidate error paths and
+the distinction between missing values and conversion failures.
 
 ### `${...}` remained unchanged
 
