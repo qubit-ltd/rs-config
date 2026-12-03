@@ -1272,9 +1272,7 @@ fn test_empty_stored_vector_custom_missing_skips_candidate_for_root_and_section(
             NonEmptyInts(vec![8])
         );
         assert_eq!(
-            reader
-                .get_optional_any::<NonEmptyInts>(["empty", "fallback"])
-                .unwrap(),
+            reader.get_optional_any::<NonEmptyInts>(["empty", "fallback"]).unwrap(),
             Some(NonEmptyInts(vec![8]))
         );
         assert_eq!(
@@ -1290,9 +1288,7 @@ fn test_empty_stored_vector_custom_missing_skips_candidate_for_root_and_section(
             Some(NonEmptyInts(vec![8]))
         );
         assert_eq!(
-            reader
-                .get_optional_any::<NonEmptyInts>(["empty", "absent"])
-                .unwrap(),
+            reader.get_optional_any::<NonEmptyInts>(["empty", "absent"]).unwrap(),
             None
         );
         assert_eq!(
