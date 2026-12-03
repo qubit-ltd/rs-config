@@ -593,9 +593,9 @@ impl Config {
     /// Distinguishes between three states:
     /// - `Ok(Some(value))` – key exists and has a value
     /// - `Ok(None)` – key does not exist or is effectively missing
-    /// - `Err(e)` – key exists and has a value, but conversion failed,
-    ///   except a custom conversion's defaultable `ValueMissing`, which is
-    ///   treated as missing
+    /// - `Err(e)` – key exists and has a value, but conversion failed, except a
+    ///   custom conversion's defaultable `ValueMissing`, which is treated as
+    ///   missing
     ///
     /// Concrete empty collections remain present and deserialize as an empty
     /// collection when `T` is a collection type.

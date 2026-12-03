@@ -23,7 +23,8 @@
 /// original invalid key and `candidate_paths()` is `None`. If every valid
 /// candidate is missing,
 /// a required read reports candidate paths in lookup order. See
-/// [`ConfigReader::get_any`](crate::ConfigReader::get_any) for lookup semantics.
+/// [`ConfigReader::get_any`](crate::ConfigReader::get_any) for lookup
+/// semantics.
 ///
 /// # Examples
 ///
