@@ -236,6 +236,9 @@ class CoveragePipelineTests(unittest.TestCase):
             "GIT_CONFIG_VALUE_2": "false",
             "GIT_CONFIG_KEY_3": "push.gpgsign",
             "GIT_CONFIG_VALUE_3": "false",
+            # These fixtures use temporary local origins; keep the outer
+            # process policy untouched and permit file only in this copy.
+            "GIT_ALLOW_PROTOCOL": "file:https:ssh",
         })
         return environment
 
@@ -349,6 +352,7 @@ class CoveragePipelineTests(unittest.TestCase):
             "GIT_CONFIG_COUNT": "1",
             "GIT_CONFIG_KEY_0": "commit.gpgsign",
             "GIT_CONFIG_VALUE_0": "true",
+            "GIT_ALLOW_PROTOCOL": "https:ssh",
         }
         subprocess.run([git, "-C", str(outer), "read-tree", "HEAD"], env={**clean, "GIT_INDEX_FILE": str(external_index)}, check=True)
 
@@ -375,6 +379,8 @@ class CoveragePipelineTests(unittest.TestCase):
                 "GIT_COMMON_DIR", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
             )))
             self.assertEqual(environment["GIT_CONFIG_COUNT"], "4")
+            self.assertEqual(os.environ["GIT_ALLOW_PROTOCOL"], "https:ssh")
+            self.assertEqual(environment["GIT_ALLOW_PROTOCOL"], "file:https:ssh")
             # Exercise the ordinary wrapper and prepare production entry point
             # while the parent process has the outer repository configured.
             nested_case = CoveragePipelineTests("test_isolated_git_environment_drops_outer_repository_variables")
@@ -401,6 +407,7 @@ class CoveragePipelineTests(unittest.TestCase):
         external = {
             "GIT_DEFAULT_HASH": "sha256",
             "GIT_TEMPLATE_DIR": str(external_template),
+            "GIT_ALLOW_PROTOCOL": "https:ssh",
         }
 
         with patch.dict(os.environ, external, clear=False):
@@ -408,6 +415,7 @@ class CoveragePipelineTests(unittest.TestCase):
             ordinary_case.setUp()
             try:
                 environment = ordinary_case.git_environment
+                self.assertEqual(environment["GIT_ALLOW_PROTOCOL"], "file:https:ssh")
                 result = ordinary_case.run_wrapper("success")
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 head = subprocess.check_output([git, "-C", str(ordinary_case.root), "rev-parse", "HEAD"], env=environment, text=True).strip()
@@ -422,6 +430,8 @@ class CoveragePipelineTests(unittest.TestCase):
             prepare_root = self.temporary_root / "prepare-external-git-settings"
             prepare_root.mkdir()
             prepare_env, revisions = self.make_prepare_fixture(prepare_root)
+            self.assertEqual(prepare_env["GIT_ALLOW_PROTOCOL"], "file:https:ssh")
+            self.assertEqual(os.environ["GIT_ALLOW_PROTOCOL"], "https:ssh")
             project = Path(prepare_env["RS_INFRA_PROJECT_ROOT"])
             prepare = project / ".infra/bin/prepare-local-path-dependencies.sh"
             result = subprocess.run(["bash", str(prepare)], cwd=project, env=prepare_env, capture_output=True, text=True, timeout=60)
