@@ -127,7 +127,10 @@ fn test_deep_shallow_and_flat_composites_preserve_distinct_budget_scopes() {
         .add_source(leaf_a.clone())
         .add_source(leaf_b.clone())
         .build();
-    let redundant = CompositeConfigSource::builder().label("redundant").add_source(inner).build();
+    let redundant = CompositeConfigSource::builder()
+        .label("redundant")
+        .add_source(inner)
+        .build();
     let deep = CompositeConfigSource::builder()
         .label("outer")
         .limits(SourceLimits::builder().max_input_bytes(6).build())

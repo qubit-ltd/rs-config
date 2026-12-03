@@ -929,18 +929,14 @@ fn test_root_and_section_validate_all_candidate_keys_before_lookup() {
     config.set("service.preferred", "17").unwrap();
     config.set("service.fallback", "23").unwrap();
 
-    let invalid = config
-        .get_any::<i32>(["preferred", "invalid..fallback"])
-        .unwrap_err();
+    let invalid = config.get_any::<i32>(["preferred", "invalid..fallback"]).unwrap_err();
     assert_eq!(invalid.path(), Some("invalid..fallback"));
     assert_eq!(invalid.candidate_paths(), None);
     assert_candidate_group_is_validated_before_lookup(&config);
     let section = config.section("service").unwrap();
     assert_candidate_group_is_validated_before_lookup(&section);
 
-    let missing = config
-        .get_any::<i32>(["absent", "also.absent"])
-        .unwrap_err();
+    let missing = config.get_any::<i32>(["absent", "also.absent"]).unwrap_err();
     assert_eq!(missing.path(), None);
     assert_eq!(
         missing.candidate_paths(),
@@ -972,10 +968,7 @@ fn test_defaultable_custom_conversion_missing_uses_read_fallbacks() {
             reader.get::<InheritablePort>("preferred"),
             Err(ConfigError::ValueError { .. })
         ));
-        assert_eq!(
-            reader.get_optional::<InheritablePort>("preferred").unwrap(),
-            None
-        );
+        assert_eq!(reader.get_optional::<InheritablePort>("preferred").unwrap(), None);
         assert_eq!(
             reader
                 .get_or::<InheritablePort>("defaulted", InheritablePort(82))
@@ -983,9 +976,7 @@ fn test_defaultable_custom_conversion_missing_uses_read_fallbacks() {
             InheritablePort(82)
         );
         assert_eq!(
-            reader
-                .get_any::<InheritablePort>(["preferred", "fallback"])
-                .unwrap(),
+            reader.get_any::<InheritablePort>(["preferred", "fallback"]).unwrap(),
             InheritablePort(81)
         );
         assert_eq!(
