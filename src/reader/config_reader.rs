@@ -117,9 +117,13 @@ pub trait ConfigReader: internal::Sealed {
     /// `true` if the key is present.
     fn contains(&self, name: impl AsRef<str>) -> ConfigResult<bool>;
 
-    /// Converts the selected property to `T`. Scalar targets use the first
-    /// value; collection targets consume the collection according to their
-    /// [`FromConfig`] implementation.
+    /// Converts the selected property to `T` without interpolating strings.
+    /// Scalar targets use the first value; collection targets consume the
+    /// collection according to their [`FromConfig`] implementation. A
+    /// concrete empty collection remains present. Built-in collection
+    /// conversions keep missing elements non-defaultable, while a custom
+    /// conversion may return a defaultable `ValueMissing`; this required
+    /// single-key method returns that original error.
     ///
     /// # Type Parameters
     ///
@@ -136,7 +140,8 @@ pub trait ConfigReader: internal::Sealed {
     ///
     /// # Errors
     ///
-    /// Returns a missing-property, invalid-key, or conversion error.
+    /// Returns a missing-property, invalid-key, or conversion error. Use
+    /// [`Self::get_interpolated`] to resolve string placeholders explicitly.
     fn get<T>(&self, name: impl AsRef<str>) -> ConfigResult<T>
     where
         T: FromConfig,

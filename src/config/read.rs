@@ -33,7 +33,12 @@ impl Config {
     /// Core read API with type inference.
     ///
     /// String-backed values are converted without interpolating placeholders.
-    /// Use [`Self::get_interpolated`] for explicit interpolation.
+    /// Use [`Self::get_interpolated`] for explicit interpolation. A stored
+    /// concrete empty collection remains present; whether it can convert to
+    /// `T` depends on the target's [`FromConfig`] implementation. Built-in
+    /// collection conversions report missing elements as non-defaultable,
+    /// while a custom conversion may return a defaultable
+    /// [`ValueMissing`](qubit_value::ValueMissing).
     ///
     /// # Type Parameters
     ///
@@ -55,8 +60,8 @@ impl Config {
     ///   classifies a scalar string as missing before conversion
     /// - [`crate::ConfigError::ValueError`] for value-layer missing storage or
     ///   collection failures, retaining their original context
-    /// - [`crate::ConfigError::ConversionError`] if the stored value cannot be
-    ///   converted to `T`
+    /// - The original missing or conversion error if conversion fails,
+    ///   including a custom conversion's defaultable `ValueMissing`
     ///
     /// # Examples
     ///
@@ -154,10 +159,12 @@ impl Config {
     /// Gets a configuration value or returns a default value.
     ///
     /// Returns `default` when the key is absent, storage is unset, the value
-    /// is policy-missing, or conversion reports a defaultable
-    /// [`ValueMissing`](qubit_value::ValueMissing). Non-defaultable collection
-    /// item missing errors, other conversion errors, and interpolation errors
-    /// are returned. Concrete empty collections remain present.
+    /// is policy-missing, or a custom conversion reports a defaultable
+    /// [`ValueMissing`](qubit_value::ValueMissing). Built-in collection
+    /// conversion keeps missing elements non-defaultable. Other conversion
+    /// errors are returned. This ordinary read does not interpolate strings;
+    /// use [`Self::get_interpolated_or`] to opt in. Concrete empty collections
+    /// remain stored values and are passed to the selected conversion.
     ///
     /// # Type Parameters
     ///
@@ -588,7 +595,7 @@ impl Config {
         <Self as ConfigReader>::is_unset(self, name)
     }
 
-    /// Gets an optional configuration value.
+    /// Gets an optional configuration value without interpolating strings.
     ///
     /// Distinguishes between three states:
     /// - `Ok(Some(value))` – key exists and has a value
@@ -598,7 +605,9 @@ impl Config {
     ///   missing
     ///
     /// Concrete empty collections remain present and deserialize as an empty
-    /// collection when `T` is a collection type.
+    /// collection when `T` is a compatible collection type. A custom
+    /// conversion may classify an empty collection as a defaultable missing
+    /// value; built-in collection item missing errors remain non-defaultable.
     ///
     /// # Type Parameters
     ///

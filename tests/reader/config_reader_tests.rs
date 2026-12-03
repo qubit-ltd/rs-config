@@ -1249,6 +1249,87 @@ fn test_empty_stored_vector_can_be_defaultable_for_custom_conversion() {
 }
 
 #[test]
+fn test_empty_stored_vector_custom_missing_skips_candidate_for_root_and_section() {
+    #[derive(Debug, PartialEq)]
+    struct NonEmptyInts(Vec<i32>);
+
+    impl FromConfig for NonEmptyInts {
+        fn from_config(property: &Property, ctx: &ConfigParseContext<'_>) -> ConfigResult<Self> {
+            let values = Vec::<i32>::from_config(property, ctx)?;
+            if values.is_empty() {
+                return Err(ConfigError::from_data_conversion_error(
+                    ctx.key(),
+                    DataConversionError::missing(DataType::String, DataType::Int32),
+                ));
+            }
+            Ok(Self(values))
+        }
+    }
+
+    fn assert_candidate_contract(reader: &impl ConfigReader) {
+        assert_eq!(
+            reader.get_any::<NonEmptyInts>(["empty", "fallback"]).unwrap(),
+            NonEmptyInts(vec![8])
+        );
+        assert_eq!(
+            reader.get_optional_any::<NonEmptyInts>(["empty", "fallback"]).unwrap(),
+            Some(NonEmptyInts(vec![8]))
+        );
+        assert_eq!(
+            reader
+                .get_any_interpolated::<NonEmptyInts>(["empty", "fallback"])
+                .unwrap(),
+            NonEmptyInts(vec![8])
+        );
+        assert_eq!(
+            reader
+                .get_optional_any_interpolated::<NonEmptyInts>(["empty", "fallback"])
+                .unwrap(),
+            Some(NonEmptyInts(vec![8]))
+        );
+        assert_eq!(
+            reader.get_optional_any::<NonEmptyInts>(["empty", "absent"]).unwrap(),
+            None
+        );
+        assert_eq!(
+            reader
+                .get_optional_any_interpolated::<NonEmptyInts>(["empty", "absent"])
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            reader
+                .get_any_or::<NonEmptyInts>(["empty", "absent"], NonEmptyInts(vec![9]))
+                .unwrap(),
+            NonEmptyInts(vec![9])
+        );
+        assert_eq!(
+            reader
+                .get_any_interpolated_or::<NonEmptyInts>(["empty", "absent"], NonEmptyInts(vec![9]))
+                .unwrap(),
+            NonEmptyInts(vec![9])
+        );
+        assert!(matches!(
+            reader.get_any::<NonEmptyInts>(["empty", "absent"]),
+            Err(ConfigError::PropertyCandidatesNotFound { .. })
+        ));
+        assert!(matches!(
+            reader.get_any_interpolated::<NonEmptyInts>(["empty", "absent"]),
+            Err(ConfigError::PropertyCandidatesNotFound { .. })
+        ));
+    }
+
+    let mut config = Config::new();
+    config.set("empty", Vec::<i32>::new()).unwrap();
+    config.set("fallback", vec![8_i32]).unwrap();
+    config.set("service.empty", Vec::<i32>::new()).unwrap();
+    config.set("service.fallback", vec![8_i32]).unwrap();
+
+    assert_candidate_contract(&config);
+    assert_candidate_contract(&config.section("service").unwrap());
+}
+
+#[test]
 fn test_known_keys_are_relative_and_report_root_paths() {
     let mut config = Config::new();
     config.set("server.port", 8080_u16).unwrap();

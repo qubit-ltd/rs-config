@@ -50,12 +50,22 @@ parent or child lock, transaction/child slot, and backup path. A nested child
 interruption also identifies its own backup and the parent lock's `backup-path`
 marker. A failed run restores the prior report when no new report was produced;
 a successful run keeps the new root report and discards the backup. If
-interrupted, retain the marked parent and child locks and backups. Before
-recovery, confirm that the parent and child report writers have stopped. Check
-each `backup-path` marker and verify that its target exists. When a root
-`coverage.json` is already present, first determine whether it is a new report
-from the interrupted run; restore a marked backup only when no new report was
-produced. Then remove the corresponding stale lock and retry.
+interrupted, retain the marked parent and child locks. Before reading markers
+or recovering anything, confirm that the parent process and every child process
+that can write a report have stopped. Read each applicable `backup-path` marker,
+then inspect the backup directory entry itself (including whether it is a
+regular file or a symbolic link) and verify that the marked entry exists. A
+parent marker identifies the report snapshot from before the entire parent run;
+a child marker identifies the input snapshot taken just before that nested
+collection. For a full parent transaction rollback, choose the parent snapshot.
+To restore the nested collector's input, choose the child snapshot. A relative
+symbolic link may stop resolving while it is inside the backup directory
+because its relative target is interpreted from that new location; restore the
+link object itself to the root report path, rather than copying its target.
+When a root `coverage.json` is already present, first determine whether it is a
+new report from the interrupted run. Preserve a valid new report; restore a
+marked backup only when no new report was produced. Then remove the corresponding
+stale lock and retry.
 
 The CI `coverage-files` job downloads the `coverage-reports` artifact produced
 by the `rust-ci` job and checks `artifacts/coverage/coverage.json` against the

@@ -214,8 +214,10 @@ class CoveragePipelineTests(unittest.TestCase):
 
         home = root / "home"
         hooks = root / "empty-test-hooks"
+        template = root / "empty-git-template"
         home.mkdir(parents=True, exist_ok=True)
         hooks.mkdir(parents=True, exist_ok=True)
+        template.mkdir(parents=True, exist_ok=True)
         global_config = home / ".gitconfig"
         global_config.write_text("", encoding="utf-8")
 
@@ -223,6 +225,8 @@ class CoveragePipelineTests(unittest.TestCase):
             "HOME": str(home),
             "GIT_CONFIG_GLOBAL": str(global_config),
             "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_DEFAULT_HASH": "sha1",
+            "GIT_TEMPLATE_DIR": str(template),
             "GIT_CONFIG_COUNT": "4",
             "GIT_CONFIG_KEY_0": "core.hooksPath",
             "GIT_CONFIG_VALUE_0": str(hooks),
@@ -387,6 +391,53 @@ class CoveragePipelineTests(unittest.TestCase):
             finally:
                 nested_case.doCleanups()
         self.assertEqual(outer_snapshot(), before)
+
+    def test_git_fixtures_ignore_external_hash_default_and_template(self) -> None:
+        git = shutil.which("git") or "git"
+        external_template = self.temporary_root / "external-template"
+        (external_template / "info").mkdir(parents=True)
+        (external_template / "info/exclude").write_text("src/app.rs\n", encoding="utf-8")
+        (external_template / "config").write_text("[core]\nworktree = /outside/template\n", encoding="utf-8")
+        external = {
+            "GIT_DEFAULT_HASH": "sha256",
+            "GIT_TEMPLATE_DIR": str(external_template),
+        }
+
+        with patch.dict(os.environ, external, clear=False):
+            ordinary_case = CoveragePipelineTests("test_git_fixtures_ignore_external_hash_default_and_template")
+            ordinary_case.setUp()
+            try:
+                environment = ordinary_case.git_environment
+                result = ordinary_case.run_wrapper("success")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                head = subprocess.check_output([git, "-C", str(ordinary_case.root), "rev-parse", "HEAD"], env=environment, text=True).strip()
+                self.assertEqual(len(head), 40)
+                committed = subprocess.check_output([git, "-C", str(ordinary_case.root), "ls-tree", "-r", "--name-only", "HEAD"], env=environment, text=True).splitlines()
+                self.assertIn("src/app.rs", committed)
+                self.assertFalse((ordinary_case.root / ".git/info/exclude").exists())
+                self.assertEqual(subprocess.run([git, "-C", str(ordinary_case.root), "config", "--local", "--get", "core.worktree"], env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode, 1)
+            finally:
+                ordinary_case.doCleanups()
+
+            prepare_root = self.temporary_root / "prepare-external-git-settings"
+            prepare_root.mkdir()
+            prepare_env, revisions = self.make_prepare_fixture(prepare_root)
+            project = Path(prepare_env["RS_INFRA_PROJECT_ROOT"])
+            prepare = project / ".infra/bin/prepare-local-path-dependencies.sh"
+            result = subprocess.run(["bash", str(prepare)], cwd=project, env=prepare_env, capture_output=True, text=True, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            for name in revisions:
+                checkout = prepare_root / "deps" / name
+                head = subprocess.check_output([git, "-C", str(checkout), "rev-parse", "HEAD"], env=prepare_env, text=True).strip()
+                self.assertEqual(len(head), 40)
+                committed = subprocess.check_output([git, "-C", str(checkout), "ls-tree", "-r", "--name-only", "HEAD"], env=prepare_env, text=True).splitlines()
+                if name == "rs-infra-tools":
+                    self.assertIn("Cargo.toml", committed)
+                    self.assertIn(".infra/lib/cleanup-build-artifacts.sh", committed)
+                else:
+                    self.assertIn("fixture.txt", committed)
+                self.assertFalse((checkout / ".git/info/exclude").exists())
+                self.assertEqual(subprocess.run([git, "-C", str(checkout), "config", "--local", "--get", "core.worktree"], env=prepare_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode, 1)
 
     def test_setup_failure_cleans_project_dependency_and_origin_repositories(self) -> None:
         fixture_paths: list[Path] = []
@@ -715,6 +766,128 @@ class CoveragePipelineTests(unittest.TestCase):
         self.assertIn("unable to create coverage transaction directory", failed.stderr)
         self.assertEqual((self.root / "coverage.json").read_bytes(), original)
         self.assertFalse((self.root / "target/infra/coverage-run.lock").exists())
+
+        retried = subprocess.run(
+            ["bash", str(self.root / "scripts/check-project-coverage.sh")],
+            cwd=self.root, env=environment, capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(retried.returncode, 0, retried.stdout + retried.stderr)
+        report = json.loads((self.root / "coverage.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["data"][0]["files"][0]["summary"]["functions"]["percent"], 100)
+        self.assertFalse((self.root / "target/infra/coverage-run.lock").exists())
+
+    def test_empty_parent_pid_write_failure_rolls_back_lock_and_preserves_report(self) -> None:
+        original = b"report before empty pid write\x00\n"
+        (self.root / "coverage.json").write_bytes(original)
+        pid_path = self.root / "target/infra/coverage-run.lock/pid"
+        failure_marker = self.root / "pid-write-failed.once"
+        observed_empty_pid = self.root / "empty-pid-observed"
+        self.write_script("pid-write-hook.bash", r"""
+            printf() {
+                local expected=${TEST_PID_FILE:-}
+                if [[ -n "$expected" && $# -eq 2 && "$1" == '%s\n' && "$2" == "$$" &&
+                    ! -e "${TEST_PID_FAILURE_MARKER:-}" &&
+                    -f "$expected" && ! -L "$expected" && ! -s "$expected" ]]; then
+                    builtin printf '%s\n' "$expected" > "$TEST_PID_HOOK_OBSERVED"
+                    : > "$TEST_PID_FAILURE_MARKER"
+                    return 1
+                fi
+                builtin printf "$@"
+            }
+        """)
+        environment = self.fixture_environment()
+        environment.update({
+            "BASH_ENV": str(self.root / "pid-write-hook.bash"),
+            "TEST_PID_FILE": str(pid_path),
+            "TEST_PID_FAILURE_MARKER": str(failure_marker),
+            "TEST_PID_HOOK_OBSERVED": str(observed_empty_pid),
+            "TEST_COVERAGE_MODE": "success",
+            "TEST_LOG": str(self.log),
+            "TEST_REPORT": str(self.root / "coverage.json"),
+            "TEST_REPORT_WRITER": str(self.root / "write_report.py"),
+            "TEST_SOURCE": str(self.root / "src/app.rs"),
+            "RS_INFRA_SHARED_ROOT": str(self.shared_root),
+            "RS_INFRA_TOOLS_BIN": str(self.root / "manager"),
+        })
+
+        failed = subprocess.run(
+            ["bash", str(self.root / "scripts/check-project-coverage.sh")],
+            cwd=self.root, env=environment, capture_output=True, text=True, check=False,
+        )
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("unable to write coverage lock owner", failed.stderr)
+        self.assertTrue(failure_marker.is_file())
+        self.assertEqual(observed_empty_pid.read_text(encoding="utf-8").strip(), str(pid_path))
+        self.assertEqual((self.root / "coverage.json").read_bytes(), original)
+        self.assertFalse((self.root / "target/infra/coverage-run.lock").exists())
+
+        retried = subprocess.run(
+            ["bash", str(self.root / "scripts/check-project-coverage.sh")],
+            cwd=self.root, env=environment, capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(retried.returncode, 0, retried.stdout + retried.stderr)
+        report = json.loads((self.root / "coverage.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["data"][0]["files"][0]["summary"]["functions"]["percent"], 100)
+        self.assertFalse((self.root / "target/infra/coverage-run.lock").exists())
+
+    def test_term_before_parent_publication_rolls_back_and_retries(self) -> None:
+        original = b"report before unpublished transaction\x00\n"
+        (self.root / "coverage.json").write_bytes(original)
+        fake_bin = self.root / "fake-bin"
+        fake_bin.mkdir()
+        marker = self.root / "mkdir-barrier-used.once"
+        ready = self.root / "mkdir.ready"
+        release = self.root / "mkdir.release"
+        real_mkdir = shutil.which("mkdir")
+        assert real_mkdir is not None
+        self.write_script("fake-bin/mkdir", f"""
+            #!/usr/bin/env bash
+            set -euo pipefail
+            target=${{!#}}
+            '{real_mkdir}' "$@"
+            if [[ "$target" == *'/target/infra/coverage-run.lock' && ! -e '{marker}' ]]; then
+                : > '{marker}'
+                : > '{ready}'
+                trap '' TERM
+                while [[ ! -e '{release}' ]]; do :; done
+            fi
+        """)
+        environment = self.fixture_environment()
+        environment.update({
+            "PATH": f"{fake_bin}{os.pathsep}{environment['PATH']}",
+            "TEST_COVERAGE_MODE": "success",
+            "TEST_LOG": str(self.log),
+            "TEST_REPORT": str(self.root / "coverage.json"),
+            "TEST_REPORT_WRITER": str(self.root / "write_report.py"),
+            "TEST_SOURCE": str(self.root / "src/app.rs"),
+            "RS_INFRA_SHARED_ROOT": str(self.shared_root),
+            "RS_INFRA_TOOLS_BIN": str(self.root / "manager"),
+        })
+        first = subprocess.Popen(
+            ["bash", str(self.root / ".infra/bin/coverage.sh"), "--check-project-files"],
+            cwd=self.root, env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, start_new_session=True,
+        )
+        try:
+            for _ in range(500):
+                if ready.exists():
+                    break
+                if first.poll() is not None:
+                    self.fail(f"wrapper exited before pre-publication barrier: {first.communicate()}")
+                import time
+                time.sleep(0.01)
+            self.assertTrue(ready.exists(), "wrapper did not reach pre-publication barrier")
+            os.kill(first.pid, signal.SIGTERM)
+            release.touch()
+            stdout, stderr = first.communicate(timeout=10)
+            self.assertEqual(first.returncode, 143, stdout + stderr)
+            self.assertEqual((self.root / "coverage.json").read_bytes(), original)
+            self.assertFalse((self.root / "target/infra/coverage-run.lock").exists())
+        finally:
+            release.touch()
+            if first.poll() is None:
+                os.killpg(first.pid, signal.SIGKILL)
+                first.communicate(timeout=10)
 
         retried = subprocess.run(
             ["bash", str(self.root / "scripts/check-project-coverage.sh")],
