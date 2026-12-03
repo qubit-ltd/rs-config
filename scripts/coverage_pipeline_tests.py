@@ -214,8 +214,10 @@ class CoveragePipelineTests(unittest.TestCase):
 
         home = root / "home"
         hooks = root / "empty-test-hooks"
+        template = root / "empty-git-template"
         home.mkdir(parents=True, exist_ok=True)
         hooks.mkdir(parents=True, exist_ok=True)
+        template.mkdir(parents=True, exist_ok=True)
         global_config = home / ".gitconfig"
         global_config.write_text("", encoding="utf-8")
 
@@ -223,6 +225,8 @@ class CoveragePipelineTests(unittest.TestCase):
             "HOME": str(home),
             "GIT_CONFIG_GLOBAL": str(global_config),
             "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_DEFAULT_HASH": "sha1",
+            "GIT_TEMPLATE_DIR": str(template),
             "GIT_CONFIG_COUNT": "4",
             "GIT_CONFIG_KEY_0": "core.hooksPath",
             "GIT_CONFIG_VALUE_0": str(hooks),
@@ -387,6 +391,46 @@ class CoveragePipelineTests(unittest.TestCase):
             finally:
                 nested_case.doCleanups()
         self.assertEqual(outer_snapshot(), before)
+
+    def test_git_fixtures_ignore_external_hash_default_and_template(self) -> None:
+        git = shutil.which("git") or "git"
+        external_template = self.temporary_root / "external-template"
+        (external_template / "info").mkdir(parents=True)
+        (external_template / "info/exclude").write_text("src/app.rs\n", encoding="utf-8")
+        (external_template / "config").write_text("[core]\nworktree = /outside/template\n", encoding="utf-8")
+        external = {
+            "GIT_DEFAULT_HASH": "sha256",
+            "GIT_TEMPLATE_DIR": str(external_template),
+        }
+
+        with patch.dict(os.environ, external, clear=False):
+            ordinary_case = CoveragePipelineTests("test_git_fixtures_ignore_external_hash_default_and_template")
+            ordinary_case.setUp()
+            try:
+                environment = ordinary_case.git_environment
+                result = ordinary_case.run_wrapper("success")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                head = subprocess.check_output([git, "-C", str(ordinary_case.root), "rev-parse", "HEAD"], env=environment, text=True).strip()
+                self.assertEqual(len(head), 40)
+                committed = subprocess.check_output([git, "-C", str(ordinary_case.root), "ls-tree", "-r", "--name-only", "HEAD"], env=environment, text=True).splitlines()
+                self.assertIn("src/app.rs", committed)
+                self.assertFalse((ordinary_case.root / ".git/info/exclude").exists())
+                self.assertEqual(subprocess.run([git, "-C", str(ordinary_case.root), "config", "--local", "--get", "core.worktree"], env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode, 1)
+            finally:
+                ordinary_case.doCleanups()
+
+            prepare_root = self.temporary_root / "prepare-external-git-settings"
+            prepare_root.mkdir()
+            prepare_env, _ = self.make_prepare_fixture(prepare_root)
+            project = Path(prepare_env["RS_INFRA_PROJECT_ROOT"])
+            prepare = project / ".infra/bin/prepare-local-path-dependencies.sh"
+            result = subprocess.run(["bash", str(prepare)], cwd=project, env=prepare_env, capture_output=True, text=True, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            for checkout in (prepare_root / "deps").iterdir():
+                head = subprocess.check_output([git, "-C", str(checkout), "rev-parse", "HEAD"], env=prepare_env, text=True).strip()
+                self.assertEqual(len(head), 40)
+                self.assertFalse((checkout / ".git/info/exclude").exists())
+                self.assertEqual(subprocess.run([git, "-C", str(checkout), "config", "--local", "--get", "core.worktree"], env=prepare_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode, 1)
 
     def test_setup_failure_cleans_project_dependency_and_origin_repositories(self) -> None:
         fixture_paths: list[Path] = []
