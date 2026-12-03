@@ -358,22 +358,34 @@ missing errors, ordinary conversion failures, and interpolation failures stop
 immediately; none are hidden by a default or fallback key.
 
 For candidate names, use `get_any`, `get_optional_any`, or `get_any_or` and their
-interpolated variants. The reader first validates every supplied key in input
-order, then looks up values in priority order. Therefore
+interpolated variants. Candidate reads have two ordered phases: the reader
+validates every supplied key in input order before looking up any value, then
+checks candidates in priority order. Therefore
 `get_any(["preferred", "invalid..fallback"])` returns `ConfigError::InvalidKey`
-even when `preferred` exists. A legal later key is checked only after a valid
-preferred key is absent or effectively missing. For a candidate whose custom
-conversion returns a defaultable `ValueMissing`, the reader treats that result
-as missing and tries the next key. Other conversion errors, interpolation
-errors, and non-defaultable collection-item missing errors stop immediately;
-they do not advance to a later key or get hidden by a default. See [`ConfigNames`](../src/key/config_names.rs)
+even when `preferred` exists. During lookup, an absent value, an unset value,
+or a value treated as missing by the active read policy is skipped. For
+ordinary scalar reads, a blank string is policy-missing only when
+`BlankStringPolicy::TreatAsMissing` is active. A present candidate is then
+interpolated when requested and converted to the target type. A successful
+conversion selects it; if a custom conversion returns a `ValueMissing` marked
+defaultable for conversion, lookup continues to the next key. This also applies
+when the custom target rejects an otherwise present empty collection.
+
+Other conversion failures, interpolation failures, resource-limit failures,
+and non-defaultable collection-element missing errors stop immediately. They
+do not advance to a later key or get hidden by a default. In particular, an
+empty stored collection converted to a built-in scalar target is an error and
+does not fall through to another candidate; reading it as a collection keeps
+the empty collection as a successful value. See [`ConfigNames`](../src/key/config_names.rs)
 and the [`ConfigError` reference](https://docs.rs/qubit-config/latest/qubit_config/enum.ConfigError.html).
 For an invalid candidate, `path()` identifies the rejected key and
 `candidate_paths()` is `None`. When every legal candidate is missing, only a
 required candidate read reports the keys in lookup order through
-`candidate_paths()`. Optional candidate reads return `None`, and defaulted
-candidate reads return the supplied default. `path()` is not the candidate-list
-accessor. This holds for root readers and relative `ConfigSection` readers.
+`candidate_paths()`. Exhaustion includes absent or policy-missing values and
+custom conversions that return defaultable missing errors. Optional candidate
+reads return `None`, and defaulted candidate reads return the supplied default.
+`path()` is not the candidate-list accessor. These rules hold for root readers
+and relative `ConfigSection` readers, including interpolated candidate reads.
 
 ### Use read-only readers and sections
 

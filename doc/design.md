@@ -185,9 +185,12 @@ resource domains; conversion input limits do not claim a strict CPU-time bound.
 `Config::get` remains a policy-controlled converting read. Missing errors from
 the value layer preserve `ValueMissing`, the original conversion source, and
 the collection index. An invalid or policy-missing collection item stops both
-fallback and candidate-key search. A concrete empty collection has no defaultable
-first item. `PropertyHasNoValue` remains only for configuration reader policy
-prechecks, not as a lossy replacement for value errors.
+fallback and candidate-key search. For built-in scalar target conversion, a
+concrete empty collection has no defaultable first item and therefore cannot
+advance candidate lookup. This rule does not constrain custom conversions:
+their defaultable `ValueMissing` may continue lookup even when the stored
+collection is empty. `PropertyHasNoValue` remains only for configuration
+reader policy prechecks, not as a lossy replacement for value errors.
 
 Only conversion-missing errors whose `ValueMissing::is_defaultable_for_conversion()`
 is true participate in optional/default behavior or let candidate lookup

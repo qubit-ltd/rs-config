@@ -335,17 +335,25 @@ fn main() -> Result<(), ConfigError> {
 多候选读取继续检查下一个键；必需的单键读取则返回原错误。不可默认的集合元素缺失、普通转换错误
 和插值错误都会立即终止读取，不会被默认值或后备键掩盖。
 
-需要候选名称时，可使用 `get_any`、`get_optional_any`、`get_any_or` 及其插值版本。
-reader 会先按输入顺序校验所有键，再按优先级查找值。因此，即使 `preferred` 已有值，
+需要按优先级尝试多个配置键时，可使用 `get_any`、`get_optional_any`、`get_any_or` 及其插值版本。
+读取分两个阶段：先按输入顺序校验全部候选键，再按优先级逐个查值。因此，即使 `preferred` 已有值，
 `get_any(["preferred", "invalid..fallback"])` 仍会返回 `ConfigError::InvalidKey`。
-只有主键合法且缺失或按策略视为缺失时，才会继续查找后备键。候选值的自定义转换若返回可默认的
-`ValueMissing`，也会按缺失处理并继续查找。其他转换错误、插值错误和不可默认的集合元素缺失会
-立即返回，不会继续尝试后备键，也不会被默认值掩盖。详见 [`ConfigNames`](../src/key/config_names.rs)
+
+查找时，键不存在、属性为 unset，或当前读取策略判定为缺失的值都会跳过。普通标量读取中，
+只有启用了 `BlankStringPolicy::TreatAsMissing`，空白字符串才会按缺失处理。找到已存在的候选后，
+读取会在需要时先插值，再转换为目标类型；转换成功就选中该候选。若自定义转换返回一个标记为
+“可用于转换默认回退”的 `ValueMissing`，则继续尝试下一个键。自定义目标类型也可以因此跳过一个
+本身存在但为空的集合。
+
+其他转换失败、插值失败、资源限制错误，以及不可默认的集合元素缺失都会立即终止查找；不会尝试
+后续候选，也不会被默认值掩盖。特别是，把已存储的空集合转换为内置标量类型会报错，不会回退到
+下一个键；按集合类型读取则会成功返回空集合。详见 [`ConfigNames`](../src/key/config_names.rs)
 和 [`ConfigError` API 文档](https://docs.rs/qubit-config/latest/qubit_config/enum.ConfigError.html)。
 非法候选键通过 `path()` 取得被拒绝的键，此时 `candidate_paths()` 为 `None`。
-所有合法候选都缺失时，只有必需候选读取会通过 `candidate_paths()` 按查找顺序返回这些键；
-可选候选读取返回 `None`，默认候选读取返回给定默认值。`path()` 不用于取得候选列表。
-根 reader 和相对路径的 `ConfigSection` 都遵循此规则。
+所有合法候选都耗尽时（包括不存在、按策略视为缺失，以及自定义转换返回可默认缺失错误的候选），
+只有必需读取会通过 `candidate_paths()` 按查找顺序报告候选键；可选读取返回 `None`，默认读取返回
+给定默认值。`path()` 不用于取得候选列表。根 reader、相对路径的 `ConfigSection` 和插值候选读取
+都遵循这些规则。
 
 ### 使用只读 reader 和 section
 
