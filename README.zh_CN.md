@@ -275,14 +275,18 @@ Wire V1 保持不变。
 ```
 
 该命令会补齐 `.infra/ci/local-path-dependencies.tsv` 中列出的路径依赖。已有 checkout
-只有在 `origin` 指向预期的 GitHub 仓库、`HEAD` 与 TSV 中固定 SHA 一致且工作区干净时才会被接受。
+只有在 `origin` 标识预期的 GitHub 仓库、`HEAD` 与 TSV 中固定 SHA 一致且工作区干净时才会被接受。
 
 <a id="local-path-checkout-recovery"></a>
 ### 本地依赖 checkout 不匹配时的恢复方法
 
-如果现有开发 checkout 被占用、SHA 不符或包含未提交改动，请先新建一个隔离的 `rs-config`
-checkout，再按这个候选 checkout 的 `.infra/ci/local-path-dependencies.tsv` 安排依赖。
-该 TSV 是相对路径和固定 SHA 的依据；下图展示当前基线对应的目录布局：
+如果现有开发 checkout 被占用、来源或 SHA 不符，或包含未提交改动，请先新建一个隔离的
+`rs-config` checkout，再按这个候选 checkout 的 `.infra/ci/local-path-dependencies.tsv` 安排依赖。
+该 TSV 是相对路径、预期 GitHub 仓库身份和固定 SHA 的依据。仓库 origin 可使用 HTTPS
+（`https://github.com/qubit-ltd/<repository>.git`）、SCP SSH
+（`git@github.com:qubit-ltd/<repository>.git`）或 SSH URI
+（`ssh://git@github.com/qubit-ltd/<repository>.git`）。当前候选将 `rs-infra-tools` 固定在
+`641c710fa096e4a53c4e6a678c79fd6cdb372b40`；目录布局为：
 
 ```text
 <隔离根>/rust-common/{rs-config,rs-value,rs-datatype}
@@ -299,7 +303,7 @@ checkout，再按这个候选 checkout 的 `.infra/ci/local-path-dependencies.ts
 ./.infra/bin/align-ci.sh
 ```
 
-准备脚本会拒绝 SHA 不符或工作区不干净的已有 checkout，不会改动原开发副本。每次本地基础设施
+准备脚本会拒绝来源身份、SHA 不符或工作区不干净的已有 checkout，不会改动原开发副本。每次本地基础设施
 操作都应从隔离的 `rs-config` 根目录发起，这样脚本会使用该候选自身的 TSV 和相对路径。
 
 ```bash

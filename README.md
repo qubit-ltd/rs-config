@@ -296,19 +296,27 @@ add a reverse business-struct-to-configuration serializer. Wire V1 is unchanged.
 ### Recovering from an existing local checkout
 
 The candidate rs-config checkout's `.infra/ci/local-path-dependencies.tsv` is
-the source of truth for dependency paths and fixed SHAs. If an existing local
-checkout is at the wrong revision or has uncommitted changes, first create an
-isolated rs-config checkout, then place clean checkouts at the exact pinned
-relative paths shown by that candidate's TSV, or let the prepare script fill
-missing positions. For this layout, those positions are:
+the source of truth for dependency paths, expected repository identities, and
+fixed SHAs. An existing checkout is accepted only when its `origin` identifies
+the expected GitHub repository, its `HEAD` equals the pinned SHA, and its
+working tree is clean. GitHub origins may use HTTPS
+(`https://github.com/qubit-ltd/<repository>.git`), SCP SSH
+(`git@github.com:qubit-ltd/<repository>.git`), or SSH URI
+(`ssh://git@github.com/qubit-ltd/<repository>.git`) forms.
+
+If an existing local checkout does not meet those requirements, first create
+an isolated rs-config checkout. Place clean checkouts at the exact pinned
+relative paths from that candidate's TSV, or let the prepare script fill
+missing positions. The current candidate pins `rs-infra-tools` to
+`641c710fa096e4a53c4e6a678c79fd6cdb372b40`; for this layout the positions are:
 
 ```text
-<隔离根>/rust-common/{rs-config,rs-value,rs-datatype}
-<隔离根>/rust-infra/{rs-infra-tools,rs-infra-ci}
+<isolation-root>/rust-common/{rs-config,rs-value,rs-datatype}
+<isolation-root>/rust-infra/{rs-infra-tools,rs-infra-ci}
 ```
 
-The prepare script rejects an existing checkout with the wrong SHA or a dirty
-working tree. This keeps the original working copy intact. From the isolated
+The prepare script rejects an existing checkout with the wrong origin, SHA, or
+a dirty working tree. This keeps the original working copy intact. From the isolated
 rs-config root, prepare dependencies and run later CI, coverage, and alignment
 commands:
 

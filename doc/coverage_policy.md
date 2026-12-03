@@ -11,9 +11,13 @@ production, then applies its own file-level policy to `src/`.
 Before using local coverage infrastructure, prepare the dependencies from the
 rs-config root as described in the README's
 [recovery steps for an existing local checkout](../README.md#recovering-from-an-existing-local-checkout).
-The candidate checkout's `.infra/ci/local-path-dependencies.tsv` defines the
-required relative paths and fixed SHAs. Run the normal coverage entrypoint below
-from that same rs-config root.
+That candidate's `.infra/ci/local-path-dependencies.tsv` defines the relative
+layout, expected GitHub repository identities, and fixed SHAs. An existing
+checkout must have the expected origin and pinned `HEAD`, with a clean working
+tree. Equivalent origins may use HTTPS, SCP SSH, or `ssh://git@github.com/`.
+The current candidate pins `rs-infra-tools` to
+`641c710fa096e4a53c4e6a678c79fd6cdb372b40`. Run the normal coverage entrypoint
+below from that same rs-config root.
 
 Run the complete local coverage flow with:
 
