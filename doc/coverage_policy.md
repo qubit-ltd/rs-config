@@ -36,14 +36,22 @@ The checker also reads `scripts/coverage-metric-overrides.json` by default. Pass
 `--metric-overrides PATH` to select another project sidecar. Unit and pipeline
 fixtures provide their own sidecar explicitly through the checker default path.
 
-Coverage runs for the same project root share a lock. If another run is active,
-the command reports that coverage is already running and exits; retry after it
-finishes. Before collection, an existing `coverage.json` is moved to a
-same-filesystem backup. A failed run restores that prior report when no new
-report was produced; a successful run keeps the newly generated report and
-discards the backup. If a run is interrupted, the lock is retained: wait until
-the bootstrap and report-writing child processes have stopped, then follow the
-lock's recovery diagnostic before retrying.
+Coverage runs for the same project root share the parent lock at
+`target/infra/coverage-run.lock`. Nested collection from the same CI run uses a
+child slot under that parent's `transaction.*` directory; sibling nested runs
+are rejected until the active child finishes, then may be retried. Before
+collection, an existing root `coverage.json` is moved to a same-filesystem
+backup. The parent records its owner in `coverage-run.lock/pid`, its active
+transaction in `transaction.*/parent-pid`, and the prior report location in
+`coverage-run.lock/backup-path`. A nested collector has its own
+`transaction.*/child-run.lock/pid` and, when it backs up a report,
+`transaction.*/child-run.lock/backup-path`. Diagnostics name the applicable
+parent or child lock, transaction/child slot, and backup path. A failed run
+restores the prior report when no new report was produced; a successful run
+keeps the new root report and discards the backup. If interrupted, retain the
+marked lock and backups. Confirm the bootstrap and every report-writing child
+process have stopped before recovering a marked backup and removing its lock;
+then retry the coverage command.
 
 The CI `coverage-files` job downloads the `coverage-reports` artifact produced
 by the `rust-ci` job and checks `artifacts/coverage/coverage.json` against the

@@ -32,9 +32,7 @@ python3 -B scripts/check-coverage-files.py coverage.json --config .infra/coverag
 `--metric-overrides PATH` 指定其他项目 sidecar。单元测试和 pipeline fixture
 通过检查器默认路径提供各自隔离的 sidecar。
 
-同一项目根目录的覆盖率运行共用一把锁。若已有运行正在进行，命令会报告覆盖率运行中并退出；待其结束后重试。
-收集前，已有的 `coverage.json` 会移入同一文件系统上的备份。失败运行未生成新报告时会恢复旧报告；成功运行则保留新生成的报告并删除备份。
-若运行被中断，锁会保留。确认 bootstrap 和写报告的子进程都已停止后，按锁的恢复诊断处理，再重试。
+同一项目根目录的覆盖率运行共用父锁 `target/infra/coverage-run.lock`。同一 CI 运行中的嵌套收集使用父锁下 `transaction.*` 目录中的子槽；已有子运行时，兄弟运行会被拒绝，待活动子运行结束后可重试。收集前，根目录已有的 `coverage.json` 会移入同一文件系统上的备份。父锁用 `coverage-run.lock/pid` 记录所有者，用 `transaction.*/parent-pid` 标记当前事务，并在 `coverage-run.lock/backup-path` 记录旧报告位置。嵌套收集有独立的 `transaction.*/child-run.lock/pid`；若其备份报告，则位置记录在 `transaction.*/child-run.lock/backup-path`。诊断会指出适用的父锁或子锁、事务/子槽和备份路径。失败运行未生成新报告时会恢复旧报告；成功运行则保留新的根报告并删除备份。若运行被中断，应保留带标记的锁和备份；确认 bootstrap 及所有写报告的子进程都已停止后，再按标记恢复备份并移除对应锁，然后重试覆盖率命令。
 
 CI 的 `coverage-files` job 会下载 `rust-ci` job 生成的 `coverage-reports` artifact，并使用相同的
 `.infra/coverage/coverage.json` 策略检查 `artifacts/coverage/coverage.json`。共享覆盖率汇总和 badge

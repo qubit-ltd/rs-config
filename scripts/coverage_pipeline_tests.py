@@ -595,6 +595,23 @@ class CoveragePipelineTests(unittest.TestCase):
         self.assertEqual(list(self.root.glob(".coverage-run.??????")), [])
         self.assertFalse((self.root / "target/infra/coverage-run.lock").exists())
 
+    def test_collection_failure_restores_relative_report_symlink_without_new_report(self) -> None:
+        target = self.root / "coverage-target.json"
+        target_bytes = b"report behind relative symlink\x00\n"
+        target.write_bytes(target_bytes)
+        report = self.root / "coverage.json"
+        link_text = "coverage-target.json"
+        report.symlink_to(link_text)
+
+        result = self.run_wrapper("failure")
+
+        self.assertEqual(result.returncode, 23, result.stdout + result.stderr)
+        self.assertTrue(report.is_symlink())
+        self.assertEqual(os.readlink(report), link_text)
+        self.assertEqual(target.read_bytes(), target_bytes)
+        self.assertEqual(list(self.root.glob(".coverage-run.??????")), [])
+        self.assertFalse((self.root / "target/infra/coverage-run.lock").exists())
+
     def test_parent_ci_nested_siblings_reject_and_retry_without_moving_report(self) -> None:
         original = b"parent report before nested siblings\x00\n"
         (self.root / "coverage.json").write_bytes(original)
@@ -621,6 +638,8 @@ class CoveragePipelineTests(unittest.TestCase):
                     set -e
                     [[ $b_status -ne 0 ]]
                     grep -q 'coverage is already running' "$TEST_B_STDERR"
+                    grep -q 'child-run.lock' "$TEST_B_STDERR"
+                    compgen -G "$TEST_PARENT_LOCK/transaction.*/child-run.lock" >/dev/null
                     cmp -s "$TEST_REPORT" "$TEST_A_REPORT"
                     [[ "$(cat "$TEST_LOG")" == low-block ]]
                     : > "$TEST_RELEASE"
@@ -650,6 +669,7 @@ class CoveragePipelineTests(unittest.TestCase):
             "TEST_READY": str(self.root / "target/infra/collector.ready"),
             "TEST_RELEASE": str(self.root / "target/infra/collector.release"),
             "TEST_A_REPORT": str(self.root / "first-child-report.json"),
+            "TEST_PARENT_LOCK": str(self.root / "target/infra/coverage-run.lock"),
             "TEST_A_STDOUT": str(self.root / "first-child.stdout"),
             "TEST_A_STDERR": str(self.root / "first-child.stderr"),
             "TEST_B_STDOUT": str(self.root / "second-child.stdout"),
