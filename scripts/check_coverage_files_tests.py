@@ -402,6 +402,51 @@ class CoverageFileCheckerTests(unittest.TestCase):
         ], ["src/low.rs"], {"src/low.rs": self.override({"lines": 89.0})})
         self.assertEqual(self.check(paths).exempt_files, 1)
 
+    def test_decimal_threshold_equalities_use_exact_count_fractions(self) -> None:
+        def exact_metric(name: str, covered: int, count: int, percent: str):
+            values = summary(100, 100, 100)
+            values[name] = {"covered": covered, "count": count, "percent": float(percent)}
+            return values
+
+        # The old float calculation rounded 901 / 1000 * 100 above 90.1,
+        # incorrectly passing the strict lines threshold.
+        self.assertGreater(901 / 1000 * 100, 90.1)
+        paths = self.write_inputs([
+            ("src/checked.rs", summary(100, 100, 100)),
+            ("src/low.rs", exact_metric("lines", 901, 1000, "90.1")),
+        ])
+        config = json.loads(paths[1].read_text(encoding="utf-8"))
+        config["thresholds"]["lines"] = 90.1
+        paths[1].write_text(json.dumps(config), encoding="utf-8")
+        self.assertIn("lines=90.10% (901/1000; requires >90.10%)", self.check(paths).errors[0])
+
+        # Inclusive function thresholds accept exact equality (and the float
+        # implementation previously rounded this count-derived value below).
+        self.assertLess(407 / 500 * 100, 81.4)
+        paths = self.write_inputs([
+            ("src/checked.rs", summary(100, 100, 100)),
+            ("src/low.rs", exact_metric("functions", 407, 500, "81.4")),
+        ])
+        config_path = paths[1]
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        config["thresholds"]["functions"] = 81.4
+        config_path.write_text(json.dumps(config), encoding="utf-8")
+        self.assertEqual(self.check(paths).errors, ())
+
+        # Nearby integer counts still fall on the correct side of the strict
+        # threshold, and normal threshold passes do not consume an exception.
+        for covered, should_pass, expected_exempt_files in (
+            (899, False, 1), (900, True, 1), (901, True, 0),
+        ):
+            with self.subTest(covered=covered):
+                paths = self.write_inputs([
+                    ("src/checked.rs", summary(100, 100, 100)),
+                    ("src/low.rs", exact_metric("lines", covered, 1000, str(covered / 10))),
+                ], ["src/low.rs"], {"src/low.rs": self.override({"lines": 90.0})})
+                result = self.check(paths)
+                self.assertEqual(result.errors == (), should_pass)
+                self.assertEqual(result.exempt_files, expected_exempt_files)
+
     def test_override_below_minimum_and_zero_coverage_fail(self) -> None:
         entry = self.override({"functions": 78.0})
         paths = self.write_inputs([

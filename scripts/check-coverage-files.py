@@ -10,6 +10,8 @@ import json
 import math
 import sys
 from dataclasses import dataclass
+from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +22,7 @@ DEFAULT_CONFIG = ROOT / ".infra/coverage/coverage.json"
 DEFAULT_NON_EXECUTABLE = ROOT / ".infra/coverage/non-executable-files.json"
 DEFAULT_METRIC_OVERRIDES = ROOT / "scripts/coverage-metric-overrides.json"
 METRICS = ("functions", "lines", "regions")
-COVERAGE_PERCENT_TOLERANCE = 1e-10
+COVERAGE_PERCENT_TOLERANCE = Decimal("1e-10")
 
 
 @dataclass(frozen=True)
@@ -36,7 +38,7 @@ class CheckerInputError(ValueError):
 
 def load_json(path: Path, description: str) -> Any:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8"), parse_float=Decimal)
     except OSError as error:
         raise CheckerInputError(f"cannot read {description} '{path}': {error}") from error
     except json.JSONDecodeError as error:
@@ -62,7 +64,7 @@ def package_paths(config: Any, field: str) -> dict[str, list[str]]:
 
 def policy(
     config: Any, non_executable_config: Any
-) -> tuple[dict[str, list[str]], dict[str, set[str]], dict[str, set[str]], dict[str, float]]:
+) -> tuple[dict[str, list[str]], dict[str, set[str]], dict[str, set[str]], dict[str, Decimal]]:
     if not isinstance(config, dict) or config.get("scope") != "package":
         raise CheckerInputError("coverage policy scope must be 'package'")
     source_dirs = package_paths(config, "source_dirs")
@@ -88,13 +90,13 @@ def policy(
     thresholds = config.get("thresholds")
     if not isinstance(thresholds, dict):
         raise CheckerInputError("coverage policy field 'thresholds' must be an object")
-    parsed_thresholds: dict[str, float] = {}
+    parsed_thresholds: dict[str, Decimal] = {}
     for name in METRICS:
         try:
-            value = float(thresholds[name])
+            value = Decimal(thresholds[name])
         except (KeyError, TypeError, ValueError) as error:
             raise CheckerInputError(f"coverage policy has an invalid '{name}' threshold") from error
-        if not 0 <= value <= 100:
+        if not value.is_finite() or not 0 <= value <= 100:
             raise CheckerInputError(f"coverage policy '{name}' threshold must be between 0 and 100")
         parsed_thresholds[name] = value
     if not source_dirs or not any(source_dirs.values()):
@@ -182,7 +184,7 @@ def reported_source_summaries(root: Path, coverage: Any, source_dirs: dict[str, 
 
 def validated_measurement(
     values: Any, name: str, source: str, description: str
-) -> tuple[float, int, int]:
+) -> tuple[Fraction, int, int]:
     try:
         raw_percent = values["percent"]
         covered = values["covered"]
@@ -191,7 +193,7 @@ def validated_measurement(
         raise CheckerInputError(f"{source}: missing or invalid {name} {description}") from error
     if (
         not isinstance(values, dict)
-        or not isinstance(raw_percent, (int, float))
+        or not isinstance(raw_percent, (int, float, Decimal))
         or isinstance(raw_percent, bool)
         or not isinstance(covered, int)
         or isinstance(covered, bool)
@@ -199,30 +201,28 @@ def validated_measurement(
         or isinstance(count, bool)
     ):
         raise CheckerInputError(f"{source}: missing or invalid {name} {description}")
-    try:
-        percent = float(raw_percent)
-    except OverflowError as error:
-        raise CheckerInputError(f"{source}: invalid {name} {description}") from error
+    if not math.isfinite(float(raw_percent)):
+        raise CheckerInputError(f"{source}: invalid {name} {description}")
+    reported_percent = Fraction(Decimal(str(raw_percent)))
     if (
-        not math.isfinite(percent)
-        or count < 0
+        count < 0
         or covered < 0
         or covered > count
-        or not 0 <= percent <= 100
+        or not 0 <= reported_percent <= 100
     ):
         raise CheckerInputError(f"{source}: invalid {name} {description}")
     if count == 0:
-        consistent = percent == 0
-        expected_percent = 0.0
+        consistent = reported_percent == 0
+        expected_percent = Fraction(0)
     else:
-        expected_percent = covered / count * 100.0
-        consistent = abs(percent - expected_percent) <= COVERAGE_PERCENT_TOLERANCE
+        expected_percent = Fraction(covered * 100, count)
+        consistent = abs(reported_percent - expected_percent) <= Fraction(COVERAGE_PERCENT_TOLERANCE)
     if not consistent:
         raise CheckerInputError(f"{source}: inconsistent {name} {description}")
     return expected_percent, covered, count
 
 
-def metric(summary: Any, name: str, source: str) -> tuple[float, int, int]:
+def metric(summary: Any, name: str, source: str) -> tuple[Fraction, int, int]:
     try:
         values = summary[name]
     except (KeyError, TypeError) as error:
@@ -230,17 +230,23 @@ def metric(summary: Any, name: str, source: str) -> tuple[float, int, int]:
     return validated_measurement(values, name, source, "coverage summary")
 
 
-def meets_threshold(name: str, percent: float, threshold: float) -> bool:
-    return percent >= threshold if name == "functions" else percent > threshold
+def meets_threshold(name: str, percent: Fraction, threshold: Decimal) -> bool:
+    exact_threshold = Fraction(threshold)
+    return percent >= exact_threshold if name == "functions" else percent > exact_threshold
+
+
+def display_percent(percent: Fraction) -> float:
+    """Convert an exact percentage to float only for two-decimal diagnostics."""
+    return float(percent)
 
 
 def failing_metric(
-    name: str, percent: float, covered: int, count: int, threshold: float
+    name: str, percent: Fraction, covered: int, count: int, threshold: Decimal
 ) -> str | None:
     if meets_threshold(name, percent, threshold):
         return None
     operator = ">=" if name == "functions" else ">"
-    return f"{name}={percent:.2f}% ({covered}/{count}; requires {operator}{threshold:.2f}%)"
+    return f"{name}={display_percent(percent):.2f}% ({covered}/{count}; requires {operator}{float(threshold):.2f}%)"
 
 
 def validate_override_source(
@@ -275,10 +281,10 @@ def validate_override_source(
 
 def metric_overrides(
     value: Any, root: Path, allowed_sources: set[str]
-) -> dict[str, dict[str, float]]:
+) -> dict[str, dict[str, Decimal]]:
     if not isinstance(value, dict) or value.get("version") != 1 or not isinstance(value.get("files"), dict):
         raise CheckerInputError("metric override policy must contain version 1 and a files object")
-    parsed: dict[str, dict[str, float]] = {}
+    parsed: dict[str, dict[str, Decimal]] = {}
     for source, entry in value["files"].items():
         if not isinstance(source, str) or not isinstance(entry, dict):
             raise CheckerInputError("each metric override must be a file object")
@@ -299,14 +305,14 @@ def metric_overrides(
             if name not in METRICS or not isinstance(measurement, dict):
                 raise CheckerInputError(f"{source}: evidence contains an unknown metric")
             validated_measurement(measurement, name, source, "evidence")
-        parsed_minimums: dict[str, float] = {}
+        parsed_minimums: dict[str, Decimal] = {}
         for name, raw_minimum in minimums.items():
             if name not in METRICS:
                 raise CheckerInputError(f"{source}: unknown metric '{name}' in override")
-            if not isinstance(raw_minimum, (int, float)) or isinstance(raw_minimum, bool):
+            if not isinstance(raw_minimum, (int, float, Decimal)) or isinstance(raw_minimum, bool):
                 raise CheckerInputError(f"{source}: invalid {name} minimum")
-            minimum = float(raw_minimum)
-            if not math.isfinite(minimum) or not 0 <= minimum <= 100:
+            minimum = Decimal(raw_minimum)
+            if not minimum.is_finite() or not 0 <= minimum <= 100:
                 raise CheckerInputError(f"{source}: invalid {name} minimum")
             parsed_minimums[name] = minimum
         parsed[source] = parsed_minimums
@@ -370,8 +376,8 @@ def check_coverage_files(
             minimum = overrides.get(source, {}).get(name)
             if minimum is not None and not meets_threshold(name, percent, thresholds[name]):
                 used_overrides.add(source)
-                if percent < minimum:
-                    failures.append(f"{name}={percent:.2f}% ({covered}/{count}; requires >={minimum:.2f}%)")
+                if percent < Fraction(minimum):
+                    failures.append(f"{name}={display_percent(percent):.2f}% ({covered}/{count}; requires >={float(minimum):.2f}%)")
             else:
                 failure = failing_metric(name, percent, covered, count, thresholds[name])
                 if failure is not None:
