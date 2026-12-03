@@ -54,33 +54,41 @@ backup is restored; if any root entry exists, the backup is discarded. This
 also applies to an ordinary failed collection that left diagnostic output at
 the root, even when that output fails the coverage gate. If a run was
 interrupted, retain the marked parent and child locks and stop the parent and
-every child process that could write a report before recovery. Read each
-applicable `backup-path` marker and inspect the actual backup directory entry,
-including whether it is a regular file or symbolic link. The parent marker
-identifies the report from before the parent run; a child marker identifies the
-input immediately before nested collection. Choose the marker matching the
-rollback scope. A relative symlink may stop resolving in the backup directory
-because its target is now resolved from a different directory; restore the link
-entry itself to the root path.
+every child process that could write a report before recovery. Save diagnostic
+output, the contents of every applicable `backup-path` marker, and the root
+directory entry that may need to be moved before changing anything. The parent
+marker identifies the report from before the parent run; a child marker
+identifies the input immediately before nested collection. Choose the marker
+matching the rollback scope, and inspect the actual backup directory entry,
+including whether it is a regular file or symbolic link. The bootstrap backs
+up only a regular file or a symbolic link at the root report path; an ordinary
+directory there is not backed up and may therefore leave no marker or backup.
+A relative or dangling symlink may not resolve from its backup location;
+preserve and restore the symlink directory entry itself, keeping its link text.
 
 If the interrupted run left a new root report, check whether it is syntactically
-and structurally valid before restoring anything. Keep a valid parseable report,
+and structurally valid before restoring anything. Keep a valid report,
 including one whose coverage is below threshold. If it is truncated or invalid,
-first save its diagnostic output elsewhere. Then move the root `coverage.json`
-directory entry itself to a currently unused location outside the report path.
-Do not overwrite an existing destination or move the entry inside an existing
-directory. Check that the destination does not exist (`! -e DESTINATION` and
-`! -L DESTINATION`, including dangling symlinks) before moving. Preserve the
-entry as-is: rename a regular file or directory, and move a symlink itself
-rather than its target. If no safe destination is available, stop and preserve
+first save its diagnostic output elsewhere, then move the root `coverage.json`
+directory entry itself to a currently unused retention location. Select a
+location independent of the root report and every lock, transaction, child
+slot, and backup tree that may be cleaned. Resolve and inspect the actual parent
+directory path; reject a location whose parent reaches any cleanup area through
+a symbolic link. Check that the new destination does not exist (`! -e
+DESTINATION` and `! -L DESTINATION`, including dangling symlinks), and do not
+move the entry inside an existing directory. Preserve the entry as-is: rename
+a regular file or directory, and move a symlink itself rather than its target,
+keeping its link text. If no safe destination is available, stop and preserve
 the locks, markers, root entry, and other evidence without restoring backups.
 After moving the entry, confirm that the root path is absent (`! -e coverage.json`
-and `! -L coverage.json`) before restoring the selected marked backups, so
-restoration cannot collide with the invalid entry. If a selected marker names a
-missing backup entry, keep the relocated diagnostic report, locks, markers, and
-other evidence intact; do not guess or substitute a different backup. After
-confirming all writers have stopped and preserving that evidence, remove only
-the corresponding stale locks and rerun collection to produce a fresh report.
+and `! -L coverage.json`) before restoring the selected marked backup, so
+restoration cannot collide with the invalid entry. If a selected marker is
+missing or names a missing backup entry, retain the relocated output, marker,
+locks, and other evidence; do not guess or substitute another backup. Preserve
+all required evidence outside the cleanup area, confirm that every report writer
+has stopped, then remove only the corresponding stale lock and rerun collection
+to produce a fresh report.
+
 Parseability and report structure are separate from passing the project's
 coverage thresholds.
 
