@@ -32,7 +32,11 @@ python3 -B scripts/check-coverage-files.py coverage.json --config .infra/coverag
 `--metric-overrides PATH` 指定其他项目 sidecar。单元测试和 pipeline fixture
 通过检查器默认路径提供各自隔离的 sidecar。
 
-同一项目根目录的覆盖率运行共用父锁 `target/infra/coverage-run.lock`。同一 CI 运行中的嵌套收集使用父锁下 `transaction.*` 目录中的子槽；已有子运行时，兄弟运行会被拒绝，待活动子运行结束后可重试。收集前，根目录已有的 `coverage.json` 会移入同一文件系统上的备份。父锁用 `coverage-run.lock/pid` 记录所有者，用 `transaction.*/parent-pid` 标记当前事务，并在 `coverage-run.lock/backup-path` 记录旧报告位置。嵌套收集有独立的 `transaction.*/child-run.lock/pid`；若其备份报告，则位置记录在 `transaction.*/child-run.lock/backup-path`。诊断会指出适用的父锁或子锁、事务/子槽和备份路径；子进程中断诊断还会指出自身备份以及父锁中的 `backup-path` 标记。失败运行未生成新报告时会恢复旧报告；成功运行则保留新的根报告并删除备份。若运行被中断，应保留带标记的父子锁。读取标记或恢复任何内容前，先确认父进程和所有可能写报告的子进程均已停止。读取适用的每个 `backup-path` 标记后，按目录项检查备份本身（包括它是普通文件还是符号链接），并确认标记的目录项存在。父标记指向整次父运行开始前的报告快照；子标记指向嵌套收集开始前的输入快照。回滚整个父事务时选择父快照；恢复嵌套收集的输入时选择子快照。相对符号链接移入备份目录后，可能因相对目标改从新目录解析而暂时无法访问；恢复时应将链接本身移回根报告路径，不要复制它的目标。若根目录已有 `coverage.json`，先判断它是否为中断运行生成的新报告。保留有效新报告；只有没有生成新报告时才恢复标记的备份。随后移除对应的陈旧锁，再重试覆盖率命令。
+同一项目根目录的覆盖率运行共用父锁 `target/infra/coverage-run.lock`。同一 CI 运行中的嵌套收集使用父锁下 `transaction.*` 目录中的子槽；已有子运行时，兄弟运行会被拒绝，待活动子运行结束后可重试。收集前，根目录已有的 `coverage.json` 会移入同一文件系统上的备份。父锁用 `coverage-run.lock/pid` 记录所有者，用 `transaction.*/parent-pid` 标记当前事务，并在 `coverage-run.lock/backup-path` 记录旧报告位置。嵌套收集有独立的 `transaction.*/child-run.lock/pid`；若其备份报告，则位置记录在 `transaction.*/child-run.lock/backup-path`。诊断会指出适用的父锁或子锁、事务/子槽和备份路径；子进程中断诊断还会指出自身备份以及父锁中的 `backup-path` 标记。
+
+普通自动收尾根据根目录 `coverage.json` 目录项决定备份处理：根目录项不存在时恢复备份；任何根目录项存在时丢弃备份。因此，普通失败收集即使在根目录留下未通过覆盖率门禁的诊断输出，也会保留该输出并删除备份。若运行被中断，应保留带标记的父子锁，并在恢复前停止父进程及所有可能写报告的子进程。读取适用的每个 `backup-path` 标记后，检查真实备份目录项（包括普通文件或符号链接）。父标记指向父运行开始前的报告；子标记指向嵌套收集前的输入。按回滚范围选择对应标记。相对符号链接移入备份目录后，目标可能因解析目录变化而暂时无法访问；恢复时应将链接目录项本身移回根报告路径。
+
+若中断后根目录已有新报告，先检查其语法和结构是否有效，再恢复任何备份。有效且可解析的报告应保留，即使其覆盖率低于门槛。若报告被截断或无效，先将诊断输出另存，再按预期回滚范围恢复仍存在的标记备份。若标记的备份目录项缺失，保留锁、标记、根报告和其他证据；不要猜测或改用其他备份。确认所有写入者已停止且证据已保留后，仅移除对应的陈旧锁，再重新运行收集以生成新报告。报告可解析且结构有效，与是否达到项目覆盖率门槛是两项独立判断。
 
 CI 的 `coverage-files` job 会下载 `rust-ci` job 生成的 `coverage-reports` artifact，并使用相同的
 `.infra/coverage/coverage.json` 策略检查 `artifacts/coverage/coverage.json`。共享覆盖率汇总和 badge
