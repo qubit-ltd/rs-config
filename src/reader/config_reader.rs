@@ -498,7 +498,12 @@ pub trait ConfigReader: internal::Sealed {
     ///
     /// # Errors
     ///
-    /// Returns a missing-candidate, key, or conversion error.
+    /// Returns [`ConfigError::InvalidKey`](crate::ConfigError::InvalidKey) if
+    /// any candidate key is invalid; every key is validated in input order
+    /// before lookup, including candidates that would not otherwise be read.
+    /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
+    /// After selection, returns the selected value's conversion error, or a
+    /// missing-candidate error if no value is present.
     fn get_any<T>(&self, names: impl ConfigNames) -> ConfigResult<T>
     where
         T: FromConfig,
@@ -532,8 +537,13 @@ pub trait ConfigReader: internal::Sealed {
     ///
     /// # Errors
     ///
-    /// Returns missing-value, interpolation, resource-limit, or conversion
-    /// errors. An error from a selected key stops the search.
+    /// Returns [`ConfigError::InvalidKey`](crate::ConfigError::InvalidKey) if
+    /// any candidate key is invalid; every key is validated in input order
+    /// before lookup, including candidates that would not otherwise be read.
+    /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
+    /// After selection, returns the selected value's missing-value,
+    /// interpolation, resource-limit, or conversion error. A selected-key
+    /// error stops the search.
     fn get_any_interpolated<T>(&self, names: impl ConfigNames) -> ConfigResult<T>
     where
         T: FromConfig,
@@ -567,7 +577,11 @@ pub trait ConfigReader: internal::Sealed {
     ///
     /// # Errors
     ///
-    /// Returns key or conversion errors from a selected candidate.
+    /// Returns [`ConfigError::InvalidKey`](crate::ConfigError::InvalidKey) if
+    /// any candidate key is invalid; every key is validated in input order
+    /// before lookup, including candidates that would not otherwise be read.
+    /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
+    /// After selection, returns the selected value's conversion error.
     fn get_optional_any<T>(&self, names: impl ConfigNames) -> ConfigResult<Option<T>>
     where
         T: FromConfig,
@@ -593,8 +607,12 @@ pub trait ConfigReader: internal::Sealed {
     ///
     /// # Errors
     ///
-    /// Returns interpolation, resource-limit, or conversion errors from the
-    /// selected key.
+    /// Returns [`ConfigError::InvalidKey`](crate::ConfigError::InvalidKey) if
+    /// any candidate key is invalid; every key is validated in input order
+    /// before lookup, including candidates that would not otherwise be read.
+    /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
+    /// After selection, returns the selected value's interpolation,
+    /// resource-limit, or conversion error.
     fn get_optional_any_interpolated<T>(&self, names: impl ConfigNames) -> ConfigResult<Option<T>>
     where
         T: FromConfig,
@@ -621,7 +639,12 @@ pub trait ConfigReader: internal::Sealed {
     ///
     /// # Errors
     ///
-    /// Returns key or conversion errors from selected candidates.
+    /// Returns [`ConfigError::InvalidKey`](crate::ConfigError::InvalidKey) if
+    /// any candidate key is invalid; every key is validated in input order
+    /// before lookup, including candidates that would not otherwise be read.
+    /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
+    /// After selection, returns the selected value's conversion error rather
+    /// than using `default`.
     fn get_any_or<T>(&self, names: impl ConfigNames, default: impl IntoValueDefault<T>) -> ConfigResult<T>
     where
         T: FromConfig,
@@ -652,8 +675,12 @@ pub trait ConfigReader: internal::Sealed {
     ///
     /// # Errors
     ///
-    /// Returns interpolation, resource-limit, or conversion errors from the
-    /// selected key.
+    /// Returns [`ConfigError::InvalidKey`](crate::ConfigError::InvalidKey) if
+    /// any candidate key is invalid; every key is validated in input order
+    /// before lookup, including candidates that would not otherwise be read.
+    /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
+    /// After selection, returns the selected value's interpolation,
+    /// resource-limit, or conversion error rather than using `default`.
     fn get_any_interpolated_or<T>(&self, names: impl ConfigNames, default: impl IntoValueDefault<T>) -> ConfigResult<T>
     where
         T: FromConfig,

@@ -244,8 +244,12 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// Returns a missing-value or conversion error when no candidate can be
-    /// read as `T`.
+    /// Returns [`ConfigError::InvalidKey`](crate::ConfigError::InvalidKey) if
+    /// any candidate key is invalid; every key is validated in input order
+    /// before lookup, including candidates that would not otherwise be read.
+    /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
+    /// After selection, returns the selected value's conversion error, or a
+    /// missing-value error if no candidate can be read as `T`.
     pub fn get_any<T>(&self, names: impl ConfigNames) -> ConfigResult<T>
     where
         T: FromConfig,
@@ -274,8 +278,12 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// Returns missing-value, interpolation, resource-limit, or conversion
-    /// errors.
+    /// Returns [`ConfigError::InvalidKey`](crate::ConfigError::InvalidKey) if
+    /// any candidate key is invalid; every key is validated in input order
+    /// before lookup, including candidates that would not otherwise be read.
+    /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
+    /// After selection, returns the selected value's missing-value,
+    /// interpolation, resource-limit, or conversion error.
     #[inline(always)]
     pub fn get_any_interpolated<T>(&self, names: impl ConfigNames) -> ConfigResult<T>
     where
@@ -300,8 +308,11 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// Returns a conversion error when a configured candidate cannot be read
-    /// as `T`.
+    /// Returns [`ConfigError::InvalidKey`](crate::ConfigError::InvalidKey) if
+    /// any candidate key is invalid; every key is validated in input order
+    /// before lookup, including candidates that would not otherwise be read.
+    /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
+    /// After selection, returns the selected value's conversion error.
     pub fn get_optional_any<T>(&self, names: impl ConfigNames) -> ConfigResult<Option<T>>
     where
         T: FromConfig,
@@ -328,7 +339,12 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// Returns interpolation, resource-limit, or conversion errors.
+    /// Returns [`ConfigError::InvalidKey`](crate::ConfigError::InvalidKey) if
+    /// any candidate key is invalid; every key is validated in input order
+    /// before lookup, including candidates that would not otherwise be read.
+    /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
+    /// After selection, returns the selected value's interpolation,
+    /// resource-limit, or conversion error.
     #[inline(always)]
     pub fn get_optional_any_interpolated<T>(&self, names: impl ConfigNames) -> ConfigResult<Option<T>>
     where
@@ -355,8 +371,12 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// Returns a conversion or value-access error instead of hiding it behind
-    /// `default`.
+    /// Returns [`ConfigError::InvalidKey`](crate::ConfigError::InvalidKey) if
+    /// any candidate key is invalid; every key is validated in input order
+    /// before lookup, including candidates that would not otherwise be read.
+    /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
+    /// After selection, returns the selected value's conversion or value-access
+    /// error instead of hiding it behind `default`.
     pub fn get_any_or<T>(&self, names: impl ConfigNames, default: impl IntoValueDefault<T>) -> ConfigResult<T>
     where
         T: FromConfig,
@@ -382,8 +402,12 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// Returns interpolation and conversion errors instead of hiding them
-    /// behind the default.
+    /// Returns [`ConfigError::InvalidKey`](crate::ConfigError::InvalidKey) if
+    /// any candidate key is invalid; every key is validated in input order
+    /// before lookup, including candidates that would not otherwise be read.
+    /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
+    /// After selection, returns the selected value's interpolation or
+    /// conversion error instead of hiding it behind `default`.
     #[inline(always)]
     pub fn get_any_interpolated_or<T>(
         &self,

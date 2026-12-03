@@ -69,6 +69,11 @@ TOML、YAML 和 `.env` 适配器由 feature 控制。组合配置源按照添加
 再将每个完整子配置层合并到自身。后加载的值会覆盖先前值，但已有配置项标记为
 final 时拒绝覆盖。公共边界提供事务语义：失败不会暴露不完整的配置源结果，也不会
 对调用方的目标配置产生部分修改。
+每个嵌套组合仍执行自己的局部限额，所有外层作用域也会累计该组合及其后代的扣费；增加嵌套层不会重置祖先预算。
+子来源完整加载后才会合并：组合内部较早的 final 冲突会阻止后续子来源，而较后子来源的解析错误可能先于与调用方目标的 final 冲突返回。
+只有较浅布局保留所需的来源顺序、合并边界和 final 校验时，扁平化才合适。
+`test_flattened_composite_preserves_cumulative_byte_budget_and_merge_boundary` 展示两个 3 字节叶子在内层限额 3
+时失败、去掉内层后在外层限额 6 时通过。
 TOML 和 YAML 会在构建 backend AST 前准入 parser token 并检查 parser depth，之后仍在展平时
 检查原有 node、assignment 和语义输出深度。Parser depth 按单个输入检查，与展平后的语义深度
 分开计算。这会限制传入 backend 的工作量，但不保证严格 RSS 或 CPU 上限。
