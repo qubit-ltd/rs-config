@@ -2,4 +2,4 @@
 ../rs-datatype	https://github.com/qubit-ltd/rs-datatype.git	dca68d7910bc27afabe371fe47530222c03b8f70
 ../rs-value	https://github.com/qubit-ltd/rs-value.git	61db4458f5b133939d9126a7cd416bab2a8116b0
 ../../rust-infra/rs-infra-tools	https://github.com/qubit-ltd/rs-infra-tools.git	749876d9a1bad05f97d319cfe1f38766a3d917ae
-../../rust-infra/rs-infra-ci	https://github.com/qubit-ltd/rs-infra-ci.git	6dec89c93a33ea99a568bee94b1a74e3f50fc81f
+../../rust-infra/rs-infra-ci	https://github.com/qubit-ltd/rs-infra-ci.git	c7cb66a68ad57f6829ec0602d0cb7af9a82d64a5
