@@ -97,21 +97,17 @@ fn test_flattened_composite_preserves_cumulative_byte_budget_and_merge_boundary(
         .expect_err("inner cumulative budget must reject the second leaf");
     assert_eq!(error.kind(), ConfigErrorKind::SourceLimitExceeded);
     assert_eq!(error.source_budget_id(), Some("inner"));
-    assert_eq!(
-        *error.budget_error().unwrap().resource(),
-        SourceLimitKind::InputBytes
-    );
+    assert_eq!(*error.budget_error().unwrap().resource(), SourceLimitKind::InputBytes);
 
-    // Flattening removes the inner limit boundary while the outer budget still admits both leaves.
+    // Flattening removes the inner limit boundary while the outer budget still
+    // admits both leaves.
     let flattened = CompositeConfigSource::builder()
         .label("outer")
         .limits(SourceLimits::builder().max_input_bytes(6).build())
         .add_source(leaf_a)
         .add_source(leaf_b)
         .build();
-    let config = flattened
-        .load()
-        .expect("the outer cumulative budget admits six bytes");
+    let config = flattened.load().expect("the outer cumulative budget admits six bytes");
     assert_eq!(config.get::<u16>("a").unwrap(), 1);
     assert_eq!(config.get::<u16>("b").unwrap(), 2);
 }
@@ -928,9 +924,7 @@ fn test_later_source_parse_error_precedes_target_final_conflict() {
     let conflict = target
         .merge_properties_from_source(&conflict_only)
         .expect_err("a completed source must still conflict with the final target property");
-    assert!(
-        matches!(conflict, ConfigError::SourcePropertyIsFinal { ref key, .. } if key == "locked")
-    );
+    assert!(matches!(conflict, ConfigError::SourcePropertyIsFinal { ref key, .. } if key == "locked"));
 
     let conflict_then_parse_error = CompositeConfigSource::builder()
         .add_source(PropertiesConfigSource::from_content("locked=2\n"))
@@ -951,7 +945,5 @@ fn test_later_source_parse_error_precedes_target_final_conflict() {
     let error = internal_conflict_then_parse_error
         .load()
         .expect_err("an earlier internal merge conflict must stop later children");
-    assert!(
-        matches!(error, ConfigError::SourcePropertyIsFinal { ref key, .. } if key == "locked")
-    );
+    assert!(matches!(error, ConfigError::SourcePropertyIsFinal { ref key, .. } if key == "locked"));
 }

@@ -143,6 +143,13 @@ class CoveragePipelineTests(unittest.TestCase):
         path.write_text(textwrap.dedent(body).lstrip(), encoding="utf-8")
         path.chmod(0o755)
 
+    def fixture_environment(self) -> dict[str, str]:
+        environment = os.environ.copy()
+        # CI invokes this suite from bootstrap, which exports the real project
+        # root. Keep subprocesses bound to this test's isolated fixture instead.
+        environment["RS_INFRA_PROJECT_ROOT"] = str(self.root)
+        return environment
+
     def make_prepare_fixture(self, root: Path) -> tuple[dict[str, str], dict[str, str]]:
         """Build local Git remotes and exercise the pinned production prepare path."""
         real_git = shutil.which("git")
@@ -290,7 +297,7 @@ class CoveragePipelineTests(unittest.TestCase):
             self.assertEqual(dirty.read_text(encoding="utf-8"), "untracked\n")
 
     def run_wrapper(self, mode: str, *coverage_args: str) -> subprocess.CompletedProcess[str]:
-        environment = os.environ.copy()
+        environment = self.fixture_environment()
         environment.update({
             "TEST_COVERAGE_MODE": mode,
             "TEST_LOG": str(self.log),
@@ -313,7 +320,7 @@ class CoveragePipelineTests(unittest.TestCase):
         )
 
     def run_ci_check(self) -> subprocess.CompletedProcess[str]:
-        environment = os.environ.copy()
+        environment = self.fixture_environment()
         environment.update({
             "TEST_COVERAGE_MODE": "success",
             "TEST_LOG": str(self.log),
@@ -326,7 +333,7 @@ class CoveragePipelineTests(unittest.TestCase):
         return subprocess.run(["bash", str(self.root / ".infra/bin/ci-check.sh")], cwd=self.root, env=environment, capture_output=True, text=True, check=False)
 
     def test_direct_coverage_entrypoint_uses_shared_bootstrap(self) -> None:
-        environment = os.environ.copy()
+        environment = self.fixture_environment()
         environment.update({
             "TEST_COVERAGE_MODE": "success",
             "TEST_LOG": str(self.log),
@@ -341,7 +348,7 @@ class CoveragePipelineTests(unittest.TestCase):
         self.assertTrue((self.root / "coverage.json").is_file())
 
     def test_interruption_preserves_transaction_lock(self) -> None:
-        environment = os.environ.copy()
+        environment = self.fixture_environment()
         environment.update({
             "TEST_COVERAGE_MODE": "low-block",
             "TEST_LOG": str(self.log),
@@ -379,7 +386,7 @@ class CoveragePipelineTests(unittest.TestCase):
                 process.communicate(timeout=10)
 
     def test_competing_coverage_preserves_report_then_retry_uses_fresh_report(self) -> None:
-        environment = os.environ.copy()
+        environment = self.fixture_environment()
         environment.update({
             "TEST_COVERAGE_MODE": "low-block",
             "TEST_LOG": str(self.log),
@@ -434,7 +441,7 @@ class CoveragePipelineTests(unittest.TestCase):
         self.assertIn("checked 1 production coverage files", result.stdout)
 
     def test_collection_uses_ci_incremental_setting(self) -> None:
-        environment = os.environ.copy()
+        environment = self.fixture_environment()
         environment.update({
             "TEST_COVERAGE_MODE": "success",
             "TEST_LOG": str(self.log),

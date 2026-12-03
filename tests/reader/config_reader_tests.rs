@@ -896,7 +896,10 @@ fn assert_candidate_group_is_validated_before_lookup(reader: &impl ConfigReader)
     assert_eq!(reader.get_any::<i32>(valid_names).unwrap(), 17);
     assert_eq!(reader.get_any_interpolated::<i32>(valid_names).unwrap(), 17);
     assert_eq!(reader.get_optional_any::<i32>(valid_names).unwrap(), Some(17));
-    assert_eq!(reader.get_optional_any_interpolated::<i32>(valid_names).unwrap(), Some(17));
+    assert_eq!(
+        reader.get_optional_any_interpolated::<i32>(valid_names).unwrap(),
+        Some(17)
+    );
     assert_eq!(reader.get_any_or::<i32>(valid_names, 99).unwrap(), 17);
     assert_eq!(reader.get_any_interpolated_or::<i32>(valid_names, 99).unwrap(), 17);
 
@@ -907,9 +910,7 @@ fn assert_candidate_group_is_validated_before_lookup(reader: &impl ConfigReader)
         reader.get_optional_any::<i32>(invalid_names).unwrap_err(),
         reader.get_optional_any_interpolated::<i32>(invalid_names).unwrap_err(),
         reader.get_any_or::<i32>(invalid_names, 99).unwrap_err(),
-        reader
-            .get_any_interpolated_or::<i32>(invalid_names, 99)
-            .unwrap_err(),
+        reader.get_any_interpolated_or::<i32>(invalid_names, 99).unwrap_err(),
     ] {
         assert!(matches!(
             error,

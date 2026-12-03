@@ -593,20 +593,13 @@ fn test_get_optional_any_interpolated_and_or_handle_missing_values() {
 fn test_interpolated_candidate_apis_validate_unselected_keys_first() {
     fn check(reader: &impl ConfigReader) {
         let names = ["preferred", "fallback"];
+        assert_eq!(reader.get_any_interpolated::<String>(names).unwrap(), "chosen");
         assert_eq!(
-            reader.get_any_interpolated::<String>(names).unwrap(),
-            "chosen"
-        );
-        assert_eq!(
-            reader
-                .get_optional_any_interpolated::<String>(names)
-                .unwrap(),
+            reader.get_optional_any_interpolated::<String>(names).unwrap(),
             Some("chosen".to_owned())
         );
         assert_eq!(
-            reader
-                .get_any_interpolated_or::<String>(names, "default")
-                .unwrap(),
+            reader.get_any_interpolated_or::<String>(names, "default").unwrap(),
             "chosen"
         );
 
