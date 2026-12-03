@@ -98,9 +98,14 @@ its layer is merged: an earlier internal final conflict stops later children,
 while a parse error in a later child can surface before a final conflict with
 the caller's target is checked. Flattening is safe only when the shallower
 layout preserves required source order, merge boundaries, and final checks.
-`test_flattened_composite_preserves_cumulative_byte_budget_and_merge_boundary`
-shows two three-byte leaves rejected by an inner limit of 3 but accepted by an
-outer limit of 6 after flattening.
+`test_deep_shallow_and_flat_composites_preserve_distinct_budget_scopes` compares
+a deep tree, a shallower tree that retains the necessary `inner` budget group,
+and a fully flattened layout. Two three-byte leaves fail under the `inner`
+limit of 3 in the first two layouts, attributed to `leaf-b`; the fully flat
+layout passes its outer limit of 6. Removing only a redundant wrapper preserves
+the inner budget boundary. `test_shallow_group_keeps_final_conflict_ahead_of_later_bad_leaf`
+also confirms that removing a redundant wrapper keeps the same inner final
+conflict ahead of a later invalid leaf.
 TOML and YAML admit parser-token and parser-depth work before constructing the
 backend AST, then retain the existing node, assignment, and semantic output-depth
 checks during flattening. Parser depth is per input and separate from the
@@ -172,6 +177,13 @@ the collection index. An invalid or policy-missing collection item stops both
 fallback and candidate-key search. A concrete empty collection has no defaultable
 first item. `PropertyHasNoValue` remains only for configuration reader policy
 prechecks, not as a lossy replacement for value errors.
+
+Only conversion-missing errors whose `ValueMissing::is_defaultable_for_conversion()`
+is true participate in optional/default behavior or let candidate lookup
+continue. A required single-key read returns the missing conversion error;
+optional and defaulted reads classify it as missing, and multi-candidate reads
+may try the next key. Conversion failures, interpolation failures, and
+non-defaultable collection-element missing errors stop immediately.
 
 `ConfigReader::ensure_known_keys` is an explicit, opt-in schema check. Declared
 field and open-section names are relative to the reader; reported unknown paths

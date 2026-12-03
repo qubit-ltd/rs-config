@@ -913,9 +913,11 @@ fn assert_candidate_group_is_validated_before_lookup(reader: &impl ConfigReader)
         reader.get_any_interpolated_or::<i32>(invalid_names, 99).unwrap_err(),
     ] {
         assert!(matches!(
-            error,
-            ConfigError::InvalidKey { ref key, .. } if key == "invalid..fallback"
+            &error,
+            ConfigError::InvalidKey { key, .. } if key == "invalid..fallback"
         ));
+        assert_eq!(error.path(), Some("invalid..fallback"));
+        assert_eq!(error.candidate_paths(), None);
     }
 }
 
@@ -927,9 +929,86 @@ fn test_root_and_section_validate_all_candidate_keys_before_lookup() {
     config.set("service.preferred", "17").unwrap();
     config.set("service.fallback", "23").unwrap();
 
+    let invalid = config
+        .get_any::<i32>(["preferred", "invalid..fallback"])
+        .unwrap_err();
+    assert_eq!(invalid.path(), Some("invalid..fallback"));
+    assert_eq!(invalid.candidate_paths(), None);
     assert_candidate_group_is_validated_before_lookup(&config);
     let section = config.section("service").unwrap();
     assert_candidate_group_is_validated_before_lookup(&section);
+
+    let missing = config
+        .get_any::<i32>(["absent", "also.absent"])
+        .unwrap_err();
+    assert_eq!(missing.path(), None);
+    assert_eq!(
+        missing.candidate_paths(),
+        Some(["absent".to_owned(), "also.absent".to_owned()].as_slice())
+    );
+}
+
+#[test]
+fn test_defaultable_custom_conversion_missing_uses_read_fallbacks() {
+    #[derive(Debug, PartialEq)]
+    struct InheritablePort(u16);
+
+    impl FromConfig for InheritablePort {
+        fn from_config(property: &Property, ctx: &ConfigParseContext<'_>) -> ConfigResult<Self> {
+            let text = String::from_config(property, ctx)?;
+            if text == "inherit" {
+                return Err(ConfigError::from_data_conversion_error(
+                    ctx.key(),
+                    DataConversionError::missing(DataType::String, DataType::Int32),
+                ));
+            }
+            let replacement = Property::new(ctx.key(), text)?;
+            u16::from_config(&replacement, ctx).map(Self)
+        }
+    }
+
+    let mut config = Config::new();
+    config.set("preferred", "inherit").unwrap();
+    config.set("fallback", "81").unwrap();
+    config.set("defaulted", "inherit").unwrap();
+    config.set("invalid", "not-a-port").unwrap();
+    config.set("base", "inherit").unwrap();
+    config.set("interpolated", "${base}").unwrap();
+
+    assert!(matches!(
+        config.get::<InheritablePort>("preferred"),
+        Err(ConfigError::ValueError { .. })
+    ));
+    assert_eq!(config.get_optional::<InheritablePort>("preferred").unwrap(), None);
+    assert_eq!(config.get_or::<InheritablePort>("defaulted", InheritablePort(82)).unwrap(), InheritablePort(82));
+    assert_eq!(
+        config.get_any::<InheritablePort>(["preferred", "fallback"]).unwrap(),
+        InheritablePort(81)
+    );
+    assert_eq!(
+        config.get_optional_any::<InheritablePort>(["preferred", "fallback"]).unwrap(),
+        Some(InheritablePort(81))
+    );
+    assert_eq!(
+        config.get_any_or::<InheritablePort>(["preferred", "fallback"], InheritablePort(82)).unwrap(),
+        InheritablePort(81)
+    );
+    assert_eq!(
+        config.get_any_interpolated::<InheritablePort>(["interpolated", "fallback"]).unwrap(),
+        InheritablePort(81)
+    );
+    assert_eq!(
+        config.get_optional_interpolated::<InheritablePort>("interpolated").unwrap(),
+        None
+    );
+    assert_eq!(
+        config.get_interpolated_or::<InheritablePort>("interpolated", InheritablePort(82)).unwrap(),
+        InheritablePort(82)
+    );
+    assert!(matches!(
+        config.get_or::<InheritablePort>("invalid", InheritablePort(82)),
+        Err(ConfigError::ConversionError { .. })
+    ));
 }
 
 #[test]

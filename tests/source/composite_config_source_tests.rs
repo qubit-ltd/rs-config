@@ -77,7 +77,7 @@ fn test_composite_label_propagates_to_nested_budget_attribution() {
 }
 
 #[test]
-fn test_flattened_composite_preserves_cumulative_byte_budget_and_merge_boundary() {
+fn test_flattening_removes_inner_cumulative_byte_budget() {
     let leaf_a = PropertiesConfigSource::builder().content("a=1").build();
     let leaf_b = PropertiesConfigSource::builder().content("b=2").build();
     let inner = CompositeConfigSource::builder()
@@ -110,6 +110,97 @@ fn test_flattened_composite_preserves_cumulative_byte_budget_and_merge_boundary(
     let config = flattened.load().expect("the outer cumulative budget admits six bytes");
     assert_eq!(config.get::<u16>("a").unwrap(), 1);
     assert_eq!(config.get::<u16>("b").unwrap(), 2);
+}
+
+#[test]
+fn test_deep_shallow_and_flat_composites_preserve_distinct_budget_scopes() {
+    let leaves = || {
+        (
+            PropertiesConfigSource::builder().label("leaf-a").content("a=1").build(),
+            PropertiesConfigSource::builder().label("leaf-b").content("b=2").build(),
+        )
+    };
+    let (leaf_a, leaf_b) = leaves();
+    let inner = CompositeConfigSource::builder()
+        .label("inner")
+        .limits(SourceLimits::builder().max_input_bytes(3).build())
+        .add_source(leaf_a.clone())
+        .add_source(leaf_b.clone())
+        .build();
+    let redundant = CompositeConfigSource::builder().label("redundant").add_source(inner).build();
+    let deep = CompositeConfigSource::builder()
+        .label("outer")
+        .limits(SourceLimits::builder().max_input_bytes(6).build())
+        .add_source(redundant)
+        .build();
+    let deep_error = deep.load().unwrap_err();
+    assert_eq!(deep_error.kind(), ConfigErrorKind::SourceLimitExceeded);
+    assert_eq!(deep_error.source_id(), Some("leaf-b"));
+    assert_eq!(deep_error.source_budget_id(), Some("inner"));
+
+    let (leaf_a, leaf_b) = leaves();
+    let necessary_group = CompositeConfigSource::builder()
+        .label("inner")
+        .limits(SourceLimits::builder().max_input_bytes(3).build())
+        .add_source(leaf_a)
+        .add_source(leaf_b)
+        .build();
+    let shallow = CompositeConfigSource::builder()
+        .label("outer")
+        .limits(SourceLimits::builder().max_input_bytes(6).build())
+        .add_source(necessary_group)
+        .build();
+    let shallow_error = shallow.load().unwrap_err();
+    assert_eq!(shallow_error.kind(), deep_error.kind());
+    assert_eq!(shallow_error.source_id(), deep_error.source_id());
+    assert_eq!(shallow_error.source_budget_id(), deep_error.source_budget_id());
+
+    let (leaf_a, leaf_b) = leaves();
+    let flattened = CompositeConfigSource::builder()
+        .label("outer")
+        .limits(SourceLimits::builder().max_input_bytes(6).build())
+        .add_source(leaf_a)
+        .add_source(leaf_b)
+        .build();
+    let config = flattened.load().expect("outer budget admits both leaves");
+    assert_eq!(config.get::<u16>("a").unwrap(), 1);
+    assert_eq!(config.get::<u16>("b").unwrap(), 2);
+}
+
+#[test]
+fn test_shallow_group_keeps_final_conflict_ahead_of_later_bad_leaf() {
+    let conflicting_group = || {
+        CompositeConfigSource::builder()
+            .label("inner")
+            .add_source(FinalSource)
+            .add_source(PropertiesConfigSource::from_content("locked=2\n"))
+            .build()
+    };
+    let bad_leaf = || PropertiesConfigSource::from_content("invalid..key=value\n");
+
+    let deep = CompositeConfigSource::builder()
+        .label("outer")
+        .add_source(
+            CompositeConfigSource::builder()
+                .label("redundant")
+                .add_source(conflicting_group())
+                .build(),
+        )
+        .add_source(bad_leaf())
+        .build();
+    let deep_error = deep.load().unwrap_err();
+
+    let shallow = CompositeConfigSource::builder()
+        .label("outer")
+        .add_source(conflicting_group())
+        .add_source(bad_leaf())
+        .build();
+    let shallow_error = shallow.load().unwrap_err();
+
+    assert_eq!(deep_error.kind(), ConfigErrorKind::PropertyIsFinal);
+    assert_eq!(shallow_error.kind(), deep_error.kind());
+    assert_eq!(shallow_error.path(), Some("locked"));
+    assert_eq!(shallow_error.path(), deep_error.path());
 }
 
 #[test]

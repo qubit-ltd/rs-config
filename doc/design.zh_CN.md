@@ -72,8 +72,7 @@ final 时拒绝覆盖。公共边界提供事务语义：失败不会暴露不�
 每个嵌套组合仍执行自己的局部限额，所有外层作用域也会累计该组合及其后代的扣费；增加嵌套层不会重置祖先预算。
 子来源完整加载后才会合并：组合内部较早的 final 冲突会阻止后续子来源，而较后子来源的解析错误可能先于与调用方目标的 final 冲突返回。
 只有较浅布局保留所需的来源顺序、合并边界和 final 校验时，扁平化才合适。
-`test_flattened_composite_preserves_cumulative_byte_budget_and_merge_boundary` 展示两个 3 字节叶子在内层限额 3
-时失败、去掉内层后在外层限额 6 时通过。
+`test_deep_shallow_and_flat_composites_preserve_distinct_budget_scopes` 对比深层组合、保留必要 `inner` 预算分组的浅层组合，以及完全扁平化的组合。两个 3 字节叶子在前两种布局中都会触发 `inner` 限额 3，并归因到 `leaf-b`；完全扁平化后则通过外层限额 6。仅移除冗余包装不会丢掉内层预算边界。`test_shallow_group_keeps_final_conflict_ahead_of_later_bad_leaf` 进一步验证，去掉冗余包装后，同一内层子组的 final 冲突仍先于后续非法叶子返回。
 TOML 和 YAML 会在构建 backend AST 前准入 parser token 并检查 parser depth，之后仍在展平时
 检查原有 node、assignment 和语义输出深度。Parser depth 按单个输入检查，与展平后的语义深度
 分开计算。这会限制传入 backend 的工作量，但不保证严格 RSS 或 CPU 上限。
@@ -120,6 +119,10 @@ V1 wire 表示。
 和集合索引。集合某项非法或被策略判定为缺失时，默认值和候选键搜索都必须停止。
 具体空集合的首项也不能回退。`PropertyHasNoValue` 仅用于配置 reader 的策略预检查，
 不再替代值错误而丢失上下文。
+只有 `ValueMissing::is_defaultable_for_conversion()` 判为 true 的转换缺失，
+才参与可选读取、默认值回退或候选键继续查找。必需的单键读取会返回该缺失错误；
+可选和默认读取将其视为缺失，多候选读取则可以尝试下一个键。普通转换错误、
+插值错误以及不可默认的集合元素缺失都会立即终止读取。
 
 `ConfigReader::ensure_known_keys` 是显式、可选的 schema 校验。声明的字段和开放 section
 名称相对于当前 reader；报告的未知路径会解析为根配置的点分路径。该方法不会改变其他读取

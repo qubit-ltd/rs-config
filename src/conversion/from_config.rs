@@ -48,7 +48,12 @@ use crate::utils;
 /// Implement this trait for an application type by delegating to an existing
 /// conversion when possible. The reader supplies [`ConfigParseContext`], so a
 /// custom implementation can preserve its conversion policy and resolved key
-/// in errors without constructing a context itself.
+/// in errors without constructing a context itself. Optional and defaulted
+/// reads treat only a [`qubit_value::ValueMissing`] for which
+/// `is_defaultable_for_conversion()` is true as missing. A required single-key
+/// read returns that error, while a multi-candidate read may continue to its
+/// next key. Other conversion and interpolation errors, and missing collection
+/// elements, stop the read.
 ///
 /// ```
 /// use qubit_config::conversion::{ConfigParseContext, FromConfig};

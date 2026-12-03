@@ -349,6 +349,13 @@ The important missing-value rules are:
 - an explicit empty collection is present, so `get_optional_list` returns `Some(Vec::new())`;
 - a present value that cannot be converted returns an error immediately.
 
+A custom `FromConfig` may report a `ValueMissing` that is defaultable for
+conversion. Optional and defaulted single-key reads treat that case as missing,
+and multi-candidate reads can continue to the next key. A required single-key
+read returns the original error. Non-defaultable collection-element missing
+errors, ordinary conversion failures, and interpolation failures stop
+immediately; none are hidden by a default or fallback key.
+
 For candidate names, use `get_any`, `get_optional_any`, or `get_any_or` and their
 interpolated variants. The reader first validates every supplied key in input
 order, then looks up values in priority order. Therefore
@@ -358,6 +365,11 @@ preferred key is absent or effectively missing. Once a value is selected, its
 conversion or interpolation error is returned immediately; it does not advance
 to a later key or get hidden by a default. See [`ConfigNames`](../src/key/config_names.rs)
 and the [`ConfigError` reference](https://docs.rs/qubit-config/latest/qubit_config/enum.ConfigError.html).
+For an invalid candidate, `path()` identifies the rejected key and
+`candidate_paths()` is `None`. When every legal candidate is missing,
+`candidate_paths()` contains the keys in lookup order; `path()` is not the
+candidate-list accessor. This holds for root readers and relative
+`ConfigSection` readers.
 
 ### Use read-only readers and sections
 
@@ -1224,12 +1236,14 @@ disabled. Flatten deeper compositions to preserve source order, override rules,
 and final-property checks. The guard does not cover custom sources that recurse
 on their own or guarantee safe destruction for arbitrary custom source trees.
 Keep conservative finite source-count limits as well.
-Flatten only when the shallower layout preserves needed merge boundaries. For
-example, two three-byte leaves (`a=1` and `b=2`) exceed an inner three-byte
-budget even when the outer budget is six bytes; removing that inner scope lets
-the same leaves fit the outer budget. The failure must still be attributed to
-`inner`. The public regression `test_flattened_composite_preserves_cumulative_byte_budget_and_merge_boundary`
-demonstrates both layouts.
+A deep tree can shed redundant wrappers while retaining a subgroup that owns a
+required local budget or merge boundary. The regression
+`test_deep_shallow_and_flat_composites_preserve_distinct_budget_scopes` shows
+two three-byte leaves failing at `inner` and attributed to `leaf-b` in both
+grouped layouts, while the fully flat layout fits the outer budget of six.
+`test_shallow_group_keeps_final_conflict_ahead_of_later_bad_leaf` verifies that
+the same inner final conflict remains ahead of a later invalid leaf after a
+redundant wrapper is removed.
 The [composite resource probe record](composite-resource-probe-20261106T065653653Z-81411945.md)
 describes the measured environment and its limits.
 `max_parser_tokens` counts returned scanner/lexer tokens, including stream or
@@ -1445,8 +1459,13 @@ aggregate charge is 8 bytes regardless of the split. The same cumulative
 accounting applies when adding an inner composite: two three-byte leaves fail
 an inner three-byte budget while an outer six-byte budget accepts their total
 after flattening; source-count limits likewise charge every descendant in each
-ancestor scope. Keep the inner boundary only when its local limit or merge
-behavior is required. Source loading completes before a composite is merged
+ancestor scope. A deep tree may shed a redundant wrapper while keeping a
+shallower subgroup that owns a required local budget or merge boundary. The
+regression `test_deep_shallow_and_flat_composites_preserve_distinct_budget_scopes`
+shows two three-byte leaves failing at `inner` with attribution to `leaf-b` in
+both grouped layouts, while the fully flat layout passes the outer limit of 6.
+Keep the inner boundary when its local limit or merge behavior is required.
+Source loading completes before a composite is merged
 into the caller's target, so a later parse error during loading takes
 precedence over a final-property conflict at that outer merge. Within the
 composite, an earlier final conflict stops processing later children.
