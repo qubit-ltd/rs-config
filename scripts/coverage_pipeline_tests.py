@@ -294,7 +294,7 @@ class CoveragePipelineTests(unittest.TestCase):
             return result.stdout.strip()
 
         revisions: dict[str, str] = {}
-        names = ("rs-infra-tools", "rs-infra-ci", "rs-infra-coverage", "rs-infra-style")
+        names = ("rs-infra-tools", "rs-infra-ci", "rs-infra-coverage", "rs-infra-style", "rs-operation")
         for name in names:
             remote = remotes / f"{name}.git"
             work = root / f"{name}-work"
@@ -438,16 +438,17 @@ class CoveragePipelineTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             for name in revisions:
                 checkout = prepare_root / "deps" / name
+                if name.startswith("rs-infra-"):
+                    self.assertFalse(checkout.exists(), f"legacy infrastructure pin unexpectedly prepared {name}")
+                    continue
                 head = subprocess.check_output([git, "-C", str(checkout), "rev-parse", "HEAD"], env=prepare_env, text=True).strip()
                 self.assertEqual(len(head), 40)
                 committed = subprocess.check_output([git, "-C", str(checkout), "ls-tree", "-r", "--name-only", "HEAD"], env=prepare_env, text=True).splitlines()
-                if name == "rs-infra-tools":
-                    self.assertIn("Cargo.toml", committed)
-                    self.assertIn(".infra/lib/cleanup-build-artifacts.sh", committed)
-                else:
-                    self.assertIn("fixture.txt", committed)
+                self.assertIn("fixture.txt", committed)
                 self.assertFalse((checkout / ".git/info/exclude").exists())
                 self.assertEqual(subprocess.run([git, "-C", str(checkout), "config", "--local", "--get", "core.worktree"], env=prepare_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode, 1)
+            prepared = prepare_root / "deps/rs-operation"
+            self.assertTrue(prepared.is_dir(), "ordinary path dependency must be prepared from its local Git origin")
 
     def test_setup_failure_cleans_project_dependency_and_origin_repositories(self) -> None:
         fixture_paths: list[Path] = []
@@ -480,21 +481,30 @@ class CoveragePipelineTests(unittest.TestCase):
         prepare = project / ".infra/bin/prepare-local-path-dependencies.sh"
         legacy = root / "legacy-manager"
         (legacy / ".infra/lib").mkdir(parents=True)
-        (legacy / ".infra/lib/prepare-local-path-dependencies.sh").write_text(
-            '#!/usr/bin/env bash\nprintf "used\\n" >> "$OLD_HELPER_LOG"\n', encoding="utf-8"
+        for helper_name in ("cleanup-build-artifacts.sh", "network-retry.sh"):
+            shutil.copy(REAL_TOOLS / ".infra/lib" / helper_name, legacy / ".infra/lib" / helper_name)
+        real_prepare_helper = REAL_TOOLS / ".infra/lib/prepare-local-path-dependencies.sh"
+        helper_copy = legacy / ".infra/lib/prepare-local-path-dependencies.sh"
+        helper_copy.write_text(
+            '#!/usr/bin/env bash\nprintf "used\\n" >> "$OLD_HELPER_LOG"\n'
+            + real_prepare_helper.read_text(encoding="utf-8"), encoding="utf-8"
         )
-        (legacy / ".infra/lib/prepare-local-path-dependencies.sh").chmod(0o755)
+        helper_copy.chmod(0o755)
         old_tools = root / "legacy-tools"
         old_tools.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
         old_tools.chmod(0o755)
         env.update(RS_INFRA_SHARED_ROOT=str(legacy), RS_INFRA_TOOLS_BIN=str(old_tools), OLD_HELPER_LOG=str(root / "old-helper.log"))
         cold = subprocess.run(["bash", str(prepare)], cwd=project, env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(cold.returncode, 0, cold.stdout + cold.stderr)
-        self.assertFalse((root / "old-helper.log").exists())
+        self.assertEqual((root / "old-helper.log").read_text(encoding="utf-8").splitlines(), ["used"])
         warm = subprocess.run(["bash", str(prepare)], cwd=project, env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(warm.returncode, 0, warm.stdout + warm.stderr)
+        self.assertEqual((root / "old-helper.log").read_text(encoding="utf-8").splitlines(), ["used", "used"])
         for name, revision in revisions.items():
             checkout = root / "deps" / name
+            if name.startswith("rs-infra-"):
+                self.assertFalse(checkout.exists(), f"legacy infrastructure pin unexpectedly prepared {name}")
+                continue
             self.assertEqual(subprocess.check_output(["git", "-C", str(checkout), "rev-parse", "HEAD"], env=env, text=True).strip(), revision)
             self.assertEqual(subprocess.check_output(["git", "-C", str(checkout), "status", "--porcelain", "--untracked-files=all"], env=env, text=True), "")
 
@@ -503,27 +513,24 @@ class CoveragePipelineTests(unittest.TestCase):
             "git@github.com:qubit-ltd/{name}.git",
             "ssh://git@github.com/qubit-ltd/{name}.git",
         )
-        for index, name in enumerate(revisions):
+        prepared_names = [name for name in revisions if not name.startswith("rs-infra-")]
+        for index, name in enumerate(prepared_names):
             subprocess.run(["git", "-C", str(root / "deps" / name), "remote", "set-url", "origin", origins[index % len(origins)].format(name=name)], env=env, check=True)
         origins_check = subprocess.run(["bash", str(prepare), "--check-locked"], cwd=project, env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(origins_check.returncode, 0, origins_check.stdout + origins_check.stderr)
 
-        shutil.rmtree(root / "deps/rs-infra-style")
+        shutil.rmtree(root / "deps/rs-operation")
         missing_locked = subprocess.run(["bash", str(prepare), "--check-locked"], cwd=project, env=env, capture_output=True, text=True, timeout=60)
         self.assertNotEqual(missing_locked.returncode, 0)
-        self.assertIn("locked dependency", missing_locked.stderr)
+        self.assertIn("locked dependency '../deps/rs-operation' is missing", missing_locked.stderr)
         ordinary_repair = subprocess.run(["bash", str(prepare)], cwd=project, env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(ordinary_repair.returncode, 0, ordinary_repair.stdout + ordinary_repair.stderr)
-        shutil.rmtree(root / "deps/rs-infra-tools")
-        missing_manager_locked = subprocess.run(["bash", str(prepare), "--check-locked"], cwd=project, env=env, capture_output=True, text=True, timeout=60)
-        self.assertNotEqual(missing_manager_locked.returncode, 0)
-        self.assertIn("locked rs-infra-tools source is missing", missing_manager_locked.stderr)
-        ordinary_manager_repair = subprocess.run(["bash", str(prepare)], cwd=project, env=env, capture_output=True, text=True, timeout=60)
-        self.assertEqual(ordinary_manager_repair.returncode, 0, ordinary_manager_repair.stdout + ordinary_manager_repair.stderr)
+        legacy_pin_check = subprocess.run(["bash", str(prepare), "--check-locked"], cwd=project, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(legacy_pin_check.returncode, 0, legacy_pin_check.stdout + legacy_pin_check.stderr)
+        self.assertFalse((root / "deps/rs-infra-tools").exists())
 
-        dirty = root / "deps/rs-infra-ci/.hidden-untracked-fixture"
+        dirty = root / "deps/rs-operation/.hidden-untracked-fixture"
         dirty.write_text("untracked\n", encoding="utf-8")
-        shutil.rmtree(root / "deps/rs-infra-tools")
         first = subprocess.run(["bash", str(prepare)], cwd=project, env=env, capture_output=True, text=True, timeout=60)
         self.assertNotEqual(first.returncode, 0)
         self.assertIn("dirty", first.stderr)
