@@ -10,7 +10,7 @@ import json
 import math
 import sys
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
@@ -41,7 +41,7 @@ def load_json(path: Path, description: str) -> Any:
         return json.loads(path.read_text(encoding="utf-8"), parse_float=Decimal)
     except OSError as error:
         raise CheckerInputError(f"cannot read {description} '{path}': {error}") from error
-    except json.JSONDecodeError as error:
+    except (json.JSONDecodeError, ValueError, OverflowError) as error:
         raise CheckerInputError(f"invalid JSON in {description} '{path}': {error}") from error
 
 
@@ -94,7 +94,7 @@ def policy(
     for name in METRICS:
         try:
             value = Decimal(thresholds[name])
-        except (KeyError, TypeError, ValueError) as error:
+        except (KeyError, TypeError, ValueError, InvalidOperation, OverflowError) as error:
             raise CheckerInputError(f"coverage policy has an invalid '{name}' threshold") from error
         if not value.is_finite() or not 0 <= value <= 100:
             raise CheckerInputError(f"coverage policy '{name}' threshold must be between 0 and 100")
@@ -201,14 +201,24 @@ def validated_measurement(
         or isinstance(count, bool)
     ):
         raise CheckerInputError(f"{source}: missing or invalid {name} {description}")
-    if not math.isfinite(float(raw_percent)):
-        raise CheckerInputError(f"{source}: invalid {name} {description}")
-    reported_percent = Fraction(Decimal(str(raw_percent)))
+    try:
+        if isinstance(raw_percent, Decimal):
+            decimal_percent = raw_percent
+        elif isinstance(raw_percent, int):
+            decimal_percent = Decimal(raw_percent)
+        else:
+            if not math.isfinite(raw_percent):
+                raise ValueError("percentage is not finite")
+            decimal_percent = Decimal(str(raw_percent))
+        if not decimal_percent.is_finite() or not 0 <= decimal_percent <= 100:
+            raise ValueError("percentage is outside the valid range")
+        reported_percent = Fraction(decimal_percent)
+    except (InvalidOperation, ValueError, TypeError, OverflowError) as error:
+        raise CheckerInputError(f"{source}: invalid {name} {description}") from error
     if (
         count < 0
         or covered < 0
         or covered > count
-        or not 0 <= reported_percent <= 100
     ):
         raise CheckerInputError(f"{source}: invalid {name} {description}")
     if count == 0:
@@ -311,7 +321,10 @@ def metric_overrides(
                 raise CheckerInputError(f"{source}: unknown metric '{name}' in override")
             if not isinstance(raw_minimum, (int, float, Decimal)) or isinstance(raw_minimum, bool):
                 raise CheckerInputError(f"{source}: invalid {name} minimum")
-            minimum = Decimal(raw_minimum)
+            try:
+                minimum = Decimal(str(raw_minimum)) if isinstance(raw_minimum, float) else Decimal(raw_minimum)
+            except (InvalidOperation, ValueError, TypeError, OverflowError) as error:
+                raise CheckerInputError(f"{source}: invalid {name} minimum") from error
             if not minimum.is_finite() or not 0 <= minimum <= 100:
                 raise CheckerInputError(f"{source}: invalid {name} minimum")
             parsed_minimums[name] = minimum
