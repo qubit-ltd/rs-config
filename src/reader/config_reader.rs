@@ -665,7 +665,8 @@ pub trait ConfigReader: internal::Sealed {
     /// # Parameters
     ///
     /// * `names` - Candidate keys in priority order.
-    /// * `default` - Fallback when no candidate is configured.
+    /// * `default` - Fallback when every candidate is absent, unset,
+    ///   policy-missing, or defaultably missing after custom conversion.
     ///
     /// # Returns
     ///

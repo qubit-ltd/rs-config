@@ -397,8 +397,8 @@ impl Config {
     /// # Parameters
     ///
     /// * `names` - Candidate keys checked in priority order.
-    /// * `default` - Fallback used only when every key is absent or effectively
-    ///   missing.
+    /// * `default` - Fallback used when every candidate is absent, unset,
+    ///   policy-missing, or defaultably missing after custom conversion.
     ///
     /// # Returns
     ///
