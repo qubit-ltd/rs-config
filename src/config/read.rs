@@ -253,8 +253,10 @@ impl Config {
     /// any candidate key is invalid; every key is validated in input order
     /// before lookup, including candidates that would not otherwise be read.
     /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
-    /// After selection, returns non-defaultable missing, conversion, or
-    /// interpolation errors. If all valid candidates are missing, the error's
+    /// A defaultable `ValueMissing` from a custom conversion is treated as
+    /// missing and advances to the next candidate. Other conversion errors
+    /// and non-defaultable collection-item missing errors stop. If all valid
+    /// candidates are missing, the error's
     /// `candidate_paths()` contains root-relative paths in lookup order; an
     /// `InvalidKey` instead reports the original invalid key through `path()`
     /// and has no candidate paths.
@@ -269,8 +271,9 @@ impl Config {
     /// the active read policy, then interpolates and converts it.
     ///
     /// A concrete empty collection is present and stops the candidate search.
-    /// A defaultable `ValueMissing` from conversion skips to the next
-    /// candidate. Other conversion and interpolation errors stop the search.
+    /// A defaultable `ValueMissing` from a custom conversion is treated as
+    /// missing and advances to the next candidate. Other conversion errors
+    /// and interpolation errors stop the search.
     ///
     /// # Type Parameters
     ///
@@ -291,8 +294,10 @@ impl Config {
     /// any candidate key is invalid; every key is validated in input order
     /// before lookup, including candidates that would not otherwise be read.
     /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
-    /// After selection, returns the selected value's missing-value,
-    /// interpolation, resource-limit, or conversion error.
+    /// A defaultable `ValueMissing` from a custom conversion advances to the
+    /// next candidate. Other missing-value, interpolation, resource-limit,
+    /// conversion, and non-defaultable collection-item missing errors are
+    /// returned.
     #[inline(always)]
     pub fn get_any_interpolated<T>(&self, names: impl ConfigNames) -> ConfigResult<T>
     where
@@ -321,9 +326,9 @@ impl Config {
     /// any candidate key is invalid; every key is validated in input order
     /// before lookup, including candidates that would not otherwise be read.
     /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
-    /// After selection, returns non-defaultable missing, conversion, or
-    /// interpolation errors. A defaultable `ValueMissing` from conversion
-    /// advances to the next candidate.
+    /// A defaultable `ValueMissing` from a custom conversion is treated as
+    /// missing and advances to the next candidate. Other conversion errors
+    /// and non-defaultable collection-item missing errors stop the search.
     pub fn get_optional_any<T>(&self, names: impl ConfigNames) -> ConfigResult<Option<T>>
     where
         T: FromConfig,
@@ -345,8 +350,10 @@ impl Config {
     ///
     /// `Some` for the first present value or `None` when every candidate is
     /// absent or effectively missing under the active read policy. A concrete
-    /// empty collection is present; conversion and collection-item errors stop
-    /// the search. Blank strings are missing only when the policy says so.
+    /// empty collection is present. A defaultable `ValueMissing` from a custom
+    /// conversion is treated as missing and advances to the next candidate;
+    /// other conversion errors and non-defaultable collection-item missing
+    /// errors stop. Blank strings are missing only when the policy says so.
     ///
     /// # Errors
     ///
@@ -356,7 +363,8 @@ impl Config {
     /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
     /// After selection, returns the selected value's interpolation,
     /// resource-limit, or non-defaultable conversion error. A defaultable
-    /// `ValueMissing` from conversion advances to the next candidate.
+    /// `ValueMissing` from a custom conversion is treated as missing and
+    /// advances to the next candidate; interpolation errors stop the search.
     #[inline(always)]
     pub fn get_optional_any_interpolated<T>(&self, names: impl ConfigNames) -> ConfigResult<Option<T>>
     where
@@ -379,7 +387,9 @@ impl Config {
     ///
     /// # Returns
     ///
-    /// Parsed value or `default`; conversion errors are returned.
+    /// Parsed value or `default`. A defaultable `ValueMissing` from a custom
+    /// conversion is treated as missing and advances to the next candidate;
+    /// other conversion errors are returned.
     ///
     /// # Errors
     ///
@@ -412,7 +422,9 @@ impl Config {
     ///   missing.
     /// # Returns
     ///
-    /// Interpolated value or `default`.
+    /// Interpolated value or `default`. A defaultable `ValueMissing` from a
+    /// custom conversion is treated as missing and advances to the next
+    /// candidate.
     ///
     /// # Errors
     ///
