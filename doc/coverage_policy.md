@@ -61,14 +61,17 @@ Coverage runs for the same project root share the parent lock at
 `target/infra/coverage-run.lock`. Nested collection from the same CI run uses a
 child slot under that parent's `transaction.*` directory; sibling nested runs
 are rejected until the active child finishes, then may be retried. Before
-collection, the parent and child logic move an existing root `coverage.json`
-regular file or symbolic link to a same-filesystem backup; an ordinary directory
-is not backed up. A `backup-path` marker is written only when that backup is
-actually created. The parent records its owner in `coverage-run.lock/pid`, its active
-transaction in `transaction.*/parent-pid`, and the prior report location in
-`coverage-run.lock/backup-path`. A nested collector has its own
-`transaction.*/child-run.lock/pid` and, only when it creates a backup,
-`transaction.*/child-run.lock/backup-path`. Diagnostics name the applicable
+collection, the parent and child logic back up an existing root `coverage.json`
+regular file or symbolic link to the same filesystem; an ordinary directory is
+not backed up. The `backup-path` marker names the planned backup location, not
+proof that the move completed: the marker is written first, then the report
+directory entry is moved. An interruption between those steps can leave a marker
+and root report but no backup entry. The parent records its owner in
+`coverage-run.lock/pid`, its active transaction in `transaction.*/parent-pid`,
+and the planned report backup location in `coverage-run.lock/backup-path`. A
+nested collector has its own `transaction.*/child-run.lock/pid` and, when a
+regular file or symbolic link is present, `transaction.*/child-run.lock/backup-path`.
+Diagnostics name the applicable
 parent or child lock, transaction/child slot, and backup path. A nested child
 interruption also identifies its own backup and the parent lock's `backup-path`
 marker. During ordinary automatic cleanup, the root `coverage.json` directory
@@ -105,12 +108,17 @@ keeping its link text. If no safe destination is available, stop and preserve
 the locks, markers, root entry, and other evidence without restoring backups.
 After moving the entry, confirm that the root path is absent (`! -e coverage.json`
 and `! -L coverage.json`) before restoring the selected marked backup, so
-restoration cannot collide with the invalid entry. If a selected marker is
-missing or names a missing backup entry, retain the relocated output, marker,
-locks, and other evidence; do not guess or substitute another backup. Preserve
-all required evidence outside the cleanup area, confirm that every report writer
-has stopped, then remove only the corresponding stale lock and rerun collection
-to produce a fresh report.
+restoration cannot collide with the invalid entry. Treat each marker as a planned
+location and inspect both that backup directory entry and the root report entry.
+If the backup is absent but the root still has the original file or link, and the
+saved pre-run state confirms it is the original report, the move did not happen;
+keep that report in place. If the original root entry was an ordinary directory,
+no backup or marker was expected. If neither the backup nor an original root
+entry exists, or the root entry does not match the saved report state, preserve
+the report, marker, locks, and other evidence without guessing or substituting a
+different backup. Preserve all required evidence outside the cleanup area,
+confirm that every report writer has stopped, then remove only the corresponding
+stale lock and rerun collection to produce a fresh report.
 
 Parseability and report structure are separate from passing the project's
 coverage thresholds.

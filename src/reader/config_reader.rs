@@ -171,7 +171,7 @@ pub trait ConfigReader: internal::Sealed {
     ///
     /// # Type Parameters
     ///
-    /// * `T` - Target type parsed by [`FromConfig`] after interpolation.
+    /// * `T` - Target type parsed from the selected property using [`FromConfig`].
     ///
     /// # Parameters
     ///
@@ -323,7 +323,7 @@ pub trait ConfigReader: internal::Sealed {
     ///
     /// # Type Parameters
     ///
-    /// * `T` - Target type parsed by [`FromConfig`] after interpolation.
+    /// * `T` - Type converted from the configured property or returned as the typed default.
     ///
     /// # Parameters
     ///
@@ -485,8 +485,7 @@ pub trait ConfigReader: internal::Sealed {
         ""
     }
 
-    /// Reads the value from the first candidate not effectively missing under
-    /// the active read policy.
+    /// Reads the value from the first candidate whose conversion succeeds.
     ///
     /// Every candidate key is validated before lookup. Absent, unset, and
     /// policy-missing candidates are skipped. Present values, including empty
@@ -537,8 +536,7 @@ pub trait ConfigReader: internal::Sealed {
         })
     }
 
-    /// Reads and interpolates the value from the first candidate not
-    /// effectively missing under the active read policy.
+    /// Reads the first candidate whose interpolated conversion succeeds.
     ///
     /// Every candidate key is validated before lookup. Absent, unset, and
     /// policy-missing candidates are skipped. Present values, including empty
@@ -555,7 +553,7 @@ pub trait ConfigReader: internal::Sealed {
     ///
     /// # Type Parameters
     ///
-    /// * `T` - Target type parsed by [`FromConfig`] after interpolation.
+    /// * `T` - Target type converted from each candidate using [`FromConfig`].
     ///
     /// # Parameters
     ///
@@ -588,17 +586,16 @@ pub trait ConfigReader: internal::Sealed {
         })
     }
 
-    /// Reads an optional value from the first present key.
+    /// Reads an optional value from the first candidate whose conversion succeeds.
     ///
-    /// Absent, unset, and policy-missing candidates are skipped. Concrete
-    /// empty collections are present. A defaultable `ValueMissing` from a
-    /// custom conversion is treated as missing and skipped; other conversion
-    /// errors and non-defaultable collection-item missing errors stop the
-    /// search. Blank strings are missing only when the active read policy
-    /// says so. All keys are prechecked before lookup, then converted in
-    /// priority order; exhaustion returns `None`. Custom conversions receive
-    /// the original `Property` and parse context, and built-in collection
-    /// elements are converted individually.
+    /// All keys are validated before lookup. Candidates are then checked and
+    /// converted in priority order; absent, unset, and policy-missing
+    /// candidates continue to the next key. Concrete empty collections are
+    /// present. A defaultable `ValueMissing` from a custom conversion also
+    /// continues, while other conversion errors and non-defaultable
+    /// collection-item missing errors stop immediately. Exhaustion returns
+    /// `None`. Custom conversions receive the original `Property` and parse
+    /// context; built-in collections convert each element separately.
     ///
     /// # Type Parameters
     ///
@@ -610,9 +607,9 @@ pub trait ConfigReader: internal::Sealed {
     ///
     /// # Returns
     ///
-    /// `Ok(Some(value))` for the first present candidate, or `Ok(None)` when
-    /// every key is absent, unset, or effectively missing under the active
-    /// read policy.
+    /// `Ok(Some(value))` for the first successful conversion, or `Ok(None)`
+    /// when every candidate is absent, unset, policy-missing, or defaultably
+    /// missing during conversion.
     ///
     /// # Errors
     ///
@@ -620,10 +617,11 @@ pub trait ConfigReader: internal::Sealed {
     /// any candidate key is invalid; every key is validated in input order
     /// before lookup, including candidates that would not otherwise be read.
     /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
-    /// After selection, returns other conversion errors and non-defaultable
-    /// collection-item missing errors. A defaultable `ValueMissing` from a
-    /// custom conversion is treated as missing and advances to the next key.
-    /// Custom conversions receive the original `Property` and parse context.
+    /// Returns invalid-key, selected-value access, and conversion errors. A
+    /// defaultable `ValueMissing` from a custom conversion advances to the
+    /// next key; other conversion errors and non-defaultable collection-item
+    /// missing errors stop immediately. Custom conversions receive the
+    /// original `Property` and parse context.
     fn get_optional_any<T>(&self, names: impl ConfigNames) -> ConfigResult<Option<T>>
     where
         T: FromConfig,
@@ -631,11 +629,12 @@ pub trait ConfigReader: internal::Sealed {
         names.with_config_names(|names| internal::get_optional_any_with_options(self, names, self.read_policy(), false))
     }
 
-    /// Reads an optional interpolated value from the first configured key.
+    /// Reads an optional interpolated value from the first candidate whose
+    /// conversion succeeds.
     ///
     /// # Type Parameters
     ///
-    /// * `T` - Target type parsed by [`FromConfig`] after interpolation.
+    /// * `T` - Target type converted from each candidate using [`FromConfig`].
     ///
     /// # Parameters
     ///
@@ -643,12 +642,13 @@ pub trait ConfigReader: internal::Sealed {
     ///
     /// # Returns
     ///
-    /// `Ok(Some(value))` for the first present key or `Ok(None)` when every
-    /// candidate is absent, unset, or effectively missing under the active
-    /// read policy. A defaultable `ValueMissing` from a custom conversion is
-    /// treated as missing and advances to the next key. Empty collections
-    /// remain present; other conversion errors, interpolation errors, and
-    /// non-defaultable collection-item missing errors stop the search.
+    /// `Ok(Some(value))` for the first successful conversion, or `Ok(None)`
+    /// when every candidate is absent, unset, policy-missing, or defaultably
+    /// missing during conversion. All keys are validated before lookup, then
+    /// candidates are checked and converted in priority order. A defaultable
+    /// `ValueMissing` from a custom conversion advances to the next key. Empty
+    /// collections remain present; other errors and non-defaultable
+    /// collection-item missing errors stop immediately.
     ///
     /// # Errors
     ///
@@ -656,13 +656,13 @@ pub trait ConfigReader: internal::Sealed {
     /// any candidate key is invalid; every key is validated in input order
     /// before lookup, including candidates that would not otherwise be read.
     /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
-    /// After selection, returns interpolation, resource-limit, other
-    /// conversion errors, and non-defaultable collection-item missing errors.
-    /// A defaultable `ValueMissing` from a custom conversion is treated as
-    /// missing and advances to the next key; interpolation errors stop.
-    /// Scalar blankness is checked after interpolation; collection strings
-    /// expand one element at a time. An empty `Vec<T>` succeeds, while an
-    /// empty collection read as a built-in scalar is an error.
+    /// Returns invalid-key, selected-value interpolation, resource-limit, and
+    /// other conversion errors. A defaultable `ValueMissing` from a custom
+    /// conversion advances to the next key; all other failures, including a
+    /// non-defaultable missing collection element, stop immediately. Scalar
+    /// string blankness is checked on expanded text. Built-in collections
+    /// expand and convert string elements one at a time. An empty `Vec<T>`
+    /// succeeds, while an empty collection read as a built-in scalar is an error.
     fn get_optional_any_interpolated<T>(&self, names: impl ConfigNames) -> ConfigResult<Option<T>>
     where
         T: FromConfig,
@@ -670,30 +670,29 @@ pub trait ConfigReader: internal::Sealed {
         names.with_config_names(|names| internal::get_optional_any_with_options(self, names, self.read_policy(), true))
     }
 
-    /// Reads a value from any key, using `default` only when every key is
-    /// absent, unset, or effectively missing under the active read policy.
-    /// Empty collections remain present. A defaultable `ValueMissing` from a
-    /// custom conversion advances to the next key; other conversion errors
-    /// are not hidden. All keys are prechecked before lookup, then converted
-    /// in priority order; exhaustion uses the supplied default. Custom
-    /// conversions receive the original `Property` and parse context, while
-    /// built-in collection elements are converted individually.
+    /// Reads the first candidate whose conversion succeeds, using `default`
+    /// when every candidate is effectively missing. All keys are validated
+    /// before lookup, then candidates are checked and converted in priority
+    /// order. Empty collections remain present. A defaultable `ValueMissing`
+    /// from a custom conversion advances to the next key; other errors stop
+    /// immediately. Custom conversions receive the original `Property` and
+    /// parse context; built-in collections convert each element separately.
     ///
     /// # Type Parameters
     ///
-    /// * `T` - Target type parsed by [`FromConfig`].
+    /// * `T` - Target type converted from each candidate using [`FromConfig`].
     ///
     /// # Parameters
     ///
     /// * `names` - Candidate keys in priority order.
     /// * `default` - Fallback when every candidate is absent, unset,
-    ///   policy-missing, or defaultably missing after custom conversion.
+    ///   policy-missing, or defaultably missing during conversion.
     ///
     /// # Returns
     ///
-    /// Parsed value or `default`. A defaultable `ValueMissing` from a custom
-    /// conversion is treated as missing and advances to the next candidate;
-    /// other conversion errors are never swallowed.
+    /// The first successfully converted value, or `default` after exhaustion.
+    /// A defaultable `ValueMissing` from a custom conversion advances to the
+    /// next candidate; other errors are returned immediately.
     ///
     /// # Errors
     ///
@@ -701,9 +700,8 @@ pub trait ConfigReader: internal::Sealed {
     /// any candidate key is invalid; every key is validated in input order
     /// before lookup, including candidates that would not otherwise be read.
     /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
-    /// After all candidates are missing, returns `default`. A defaultable
-    /// `ValueMissing` from a custom conversion advances to the next candidate;
-    /// other conversion errors and non-defaultable collection-item missing
+    /// After all candidates are missing, returns `default`. Invalid keys,
+    /// other conversion errors, and non-defaultable collection-item missing
     /// errors are returned rather than using `default`.
     /// Custom conversions receive the original `Property` and parse context.
     fn get_any_or<T>(&self, names: impl ConfigNames, default: impl IntoValueDefault<T>) -> ConfigResult<T>
@@ -716,28 +714,28 @@ pub trait ConfigReader: internal::Sealed {
         })
     }
 
-    /// Reads an interpolated value from any key, using `default` only when all
-    /// candidates are absent, unset, or effectively missing under the active
-    /// read policy. Empty collections remain present, and errors are not
-    /// hidden. All keys are prechecked before lookup, then converted in
-    /// priority order; exhaustion uses the supplied default. Custom
-    /// conversions receive the original `Property` and parse context, and
-    /// built-in collection strings are expanded and converted individually.
+    /// Reads the first successfully converted interpolated candidate, using
+    /// `default` when every candidate is effectively missing. All keys are
+    /// validated before lookup, then candidates are checked and converted in
+    /// priority order. Empty collections remain present. Custom conversions
+    /// receive the original `Property` and parse context; built-in collections
+    /// expand and convert each string element separately.
     ///
     /// # Type Parameters
     ///
-    /// * `T` - Target type parsed by [`FromConfig`] after interpolation.
+    /// * `T` - Target type converted from each candidate using [`FromConfig`].
     ///
     /// # Parameters
     ///
     /// * `names` - Candidate keys in priority order.
-    /// * `default` - Fallback when no candidate is configured.
+    /// * `default` - Fallback when every candidate is absent, unset,
+    ///   policy-missing, or defaultably missing during conversion.
     ///
     /// # Returns
     ///
-    /// Interpolated value or `default`. A defaultable `ValueMissing` from a
-    /// custom conversion advances to the next candidate; other conversion and
-    /// interpolation errors are never swallowed.
+    /// The first successfully converted value, or `default` after exhaustion.
+    /// A defaultable `ValueMissing` from a custom conversion advances to the
+    /// next candidate; other errors are returned immediately.
     ///
     /// # Errors
     ///
@@ -745,14 +743,13 @@ pub trait ConfigReader: internal::Sealed {
     /// any candidate key is invalid; every key is validated in input order
     /// before lookup, including candidates that would not otherwise be read.
     /// See [`ConfigNames`](crate::ConfigNames) for the candidate-list contract.
-    /// After all candidates are missing, returns `default`. A defaultable
-    /// `ValueMissing` from a custom conversion advances to the next candidate;
-    /// other conversion errors, interpolation errors, resource-limit errors,
-    /// and non-defaultable collection-item missing errors are returned rather
-    /// than using `default`. Scalar blankness is checked after interpolation;
-    /// collection strings expand one element at a time. An empty `Vec<T>`
-    /// succeeds, while an empty collection read as a built-in scalar is an
-    /// error.
+    /// After all candidates are missing, returns `default`. Invalid keys,
+    /// interpolation and resource-limit errors, other conversion errors, and
+    /// non-defaultable collection-item missing errors are returned rather
+    /// than using `default`. Scalar string blankness is checked on expanded
+    /// text; built-in collection strings expand and convert one element at a
+    /// time. An empty `Vec<T>` succeeds, while an empty collection read as a
+    /// built-in scalar is an error.
     fn get_any_interpolated_or<T>(&self, names: impl ConfigNames, default: impl IntoValueDefault<T>) -> ConfigResult<T>
     where
         T: FromConfig,
