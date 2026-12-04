@@ -7,10 +7,14 @@
 
 ## 强制规则
 
-生成的 `.infra/bootstrap-source.json` 记录已安装的 `rs-infra-tools` 提交、软件包和共享
-配置摘要、受管文件摘要及执行位。Cargo 本地路径清单只包含项目 crate `rs-datatype` 与
-`rs-value`；bootstrap 工具自行解析来源。普通基础设施命令解析当前上游 `main` 提交并使用
-缓存 manager。固定验收应同时注入来源根目录和可执行文件：
+生成的 `.infra/bootstrap.sh`、`update-infra.sh` 和
+`.infra/bootstrap-source.json` 来自 `rs-infra-tools` 的 `assets/project-bootstrap`
+软件包。快照记录已安装提交、软件包和共享配置摘要、受管文件摘要及执行位。Cargo 本地路径
+清单只包含项目 crate `rs-datatype` 与 `rs-value`；bootstrap 工具自行解析来源。共享 helper
+`.infra/lib/prepare-local-path-dependencies.sh` 也来自该软件包。普通基础设施命令解析当前
+上游 `main` 提交并使用缓存 manager。Manager 还会解析各基础设施工具仓库当前的 `main`；
+完整固定验收须登记并固定实际使用的工具与 helper 源码提交。固定验收应成对注入来源根目录
+和对应可执行文件：
 
 ```text
 RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools
@@ -24,6 +28,11 @@ RS_INFRA_TOOLS_BIN=/path/to/rs-infra-tools/target/release/rs-infra-tools
 ```text
 RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools python3 -B scripts/coverage_pipeline_tests.py
 ```
+
+固定 T1 验收实际使用了由 `rs-infra-tools` revision
+`d0eb06071356d921e7ceca1148779ab25467221e` 构建的 manager，以及同一 checkout 中的共享
+helper。复验时应从登记工作副本构建并核验对应 manager；来源不明、过期或曾受替身编译器/包装器
+影响的可执行文件不能作为验收依据。
 
 使用本地覆盖率基础设施前，请先在仓库根目录执行
 [`./.infra/bin/prepare-local-path-dependencies.sh`](../README.zh_CN.md#测试)，准备固定版本的路径依赖。

@@ -8,13 +8,18 @@ production, then applies its own file-level policy to `src/`.
 
 ## Enforcement
 
-The generated `.infra/bootstrap-source.json` records the installed
-`rs-infra-tools` revision, package and shared-configuration digests, managed
-file digests, and executable bits. The Cargo local-path list contains only the
-project crates `rs-datatype` and `rs-value`; bootstrap tooling resolves its own
-source. Normal infrastructure commands resolve the current upstream `main`
-revision and use its cached manager. Fixed validation runs inject both the
-source root and executable:
+The generated `.infra/bootstrap.sh`, `update-infra.sh`, and
+`.infra/bootstrap-source.json` come from the `assets/project-bootstrap`
+package in `rs-infra-tools`. The snapshot records the installed revision,
+package and shared-configuration digests, managed-file digests, and executable
+bits. The Cargo local-path list contains only the project crates `rs-datatype`
+and `rs-value`; bootstrap tooling resolves its own source. The shared helper
+`.infra/lib/prepare-local-path-dependencies.sh` comes from that same package.
+Normal infrastructure commands resolve the current upstream `main` revision
+and use its cached manager. The manager also resolves each infrastructure
+tool repository's current `main`; complete fixed validation records and pins
+the actual tool and helper source revisions. Fixed runs inject the matching
+source root and executable together:
 
 ```text
 RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools
@@ -29,6 +34,13 @@ directly, select their helper source with:
 ```text
 RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools python3 -B scripts/coverage_pipeline_tests.py
 ```
+
+The fixed T1 acceptance run used a manager built from `rs-infra-tools` revision
+`d0eb06071356d921e7ceca1148779ab25467221e` and the shared helper from that same
+checkout. Rebuild and verify managers from the registered worktree for the
+source revision under review. Executables with unknown or stale origins, or
+ones previously affected by a substitute compiler or wrapper, are not
+validation evidence.
 
 Before using local coverage infrastructure, prepare the dependencies from the
 rs-config root as described in the README's

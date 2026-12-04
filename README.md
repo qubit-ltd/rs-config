@@ -304,18 +304,23 @@ add a reverse business-struct-to-configuration serializer. Wire V1 is unchanged.
 
 ## Testing
 
-The generated `.infra/bootstrap-source.json` records the exact
-`rs-infra-tools` source revision, package digest, shared configuration
-digests, managed-file digests, and executable bits installed by
-`./update-infra.sh`. The Cargo local-path list
+The generated `.infra/bootstrap.sh`, `update-infra.sh`, and
+`.infra/bootstrap-source.json` come from the `assets/project-bootstrap`
+package in `rs-infra-tools`; the snapshot records its exact source revision,
+package digest, shared configuration digests, managed-file digests, and
+executable bits. The Cargo local-path list
 `.infra/ci/local-path-dependencies.tsv` contains only Rust project dependencies
 (`rs-datatype` and `rs-value`); infrastructure tools are resolved by the
-bootstrap.
+bootstrap. Its shared dependency helper is
+`.infra/lib/prepare-local-path-dependencies.sh` in that same pinned package.
 
-Normal infrastructure commands need no source overrides. They resolve the
-current `rs-infra-tools` `main` revision and use its cached checkout and
-manager binary. For a fixed validation run, pin both the source checkout and
-manager executable explicitly:
+Normal infrastructure commands need no source overrides. Bootstrap resolves
+the current `rs-infra-tools` `main` revision and uses its cached checkout and
+manager binary. The manager also resolves each infrastructure tool
+repository's current `main`, so a complete reproducible validation records
+and fixes the actual source revisions used for every tool and helper. For a
+fixed validation run, inject the matching source checkout and manager
+executable together:
 
 ```bash
 RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools \
@@ -325,8 +330,13 @@ RS_INFRA_TOOLS_BIN=/path/to/rs-infra-tools/target/release/rs-infra-tools \
 
 Use the same two variables with `./.infra/bin/ci-check.sh` and
 `./scripts/check-project-coverage.sh` when they must use that fixed manager.
-The T2 coverage-pipeline fixture can also be run directly with its shared
-helper source selected explicitly:
+The fixed T1 acceptance run exercised the manager built from
+`rs-infra-tools` revision `d0eb06071356d921e7ceca1148779ab25467221e` and the
+shared helper from that same checkout. Use a manager built and verified from
+the registered worktree for the source revision under review. Do not rely on
+executables with unknown or stale origins, or ones previously affected by a
+substitute compiler or wrapper. The T2 coverage-pipeline fixture can also be
+run directly with its shared helper source selected explicitly:
 
 ```bash
 RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools \
@@ -354,7 +364,7 @@ script fill missing positions. For this layout the positions are:
 
 ```text
 <isolation-root>/rust-common/{rs-config,rs-value,rs-datatype}
-<isolation-root>/rust-infra/{rs-infra-tools,rs-infra-ci} (optional sources for fixed validation)
+<isolation-root>/rust-infra-tools (optional source for fixed validation)
 ```
 
 The prepare script rejects an existing checkout with the wrong origin, SHA, or
