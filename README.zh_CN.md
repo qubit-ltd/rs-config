@@ -275,14 +275,18 @@ Wire V1 保持不变。
 
 ## 测试
 
-生成的 `.infra/bootstrap-source.json` 记录 `./update-infra.sh` 安装的
-`rs-infra-tools` 完整来源提交、软件包摘要、共享配置摘要、受管文件摘要和执行位。
+生成的 `.infra/bootstrap.sh`、`update-infra.sh` 和
+`.infra/bootstrap-source.json` 来自 `rs-infra-tools` 的
+`assets/project-bootstrap` 软件包。快照记录完整来源提交、软件包摘要、共享配置摘要、
+受管文件摘要和执行位。
 Cargo 本地路径清单 `.infra/ci/local-path-dependencies.tsv` 只列 Rust 项目依赖
-（`rs-datatype` 和 `rs-value`）；基础设施工具由 bootstrap 解析。
+（`rs-datatype` 和 `rs-value`）；基础设施工具由 bootstrap 解析。共享路径依赖 helper
+`.infra/lib/prepare-local-path-dependencies.sh` 也来自该固定软件包。
 
-普通基础设施命令无需来源覆盖变量，会解析当前 `rs-infra-tools` `main` 提交，并使用
-其缓存 checkout 与 manager 二进制。固定验收时应显式同时固定来源 checkout 和 manager
-可执行文件：
+普通基础设施命令无需来源覆盖变量。Bootstrap 会解析当前 `rs-infra-tools` `main` 提交，
+并使用其缓存 checkout 与 manager 二进制。Manager 还会解析各基础设施工具仓库当前的
+`main`，因此完整可复现验收须登记并固定实际使用的每个工具和 helper 源码提交。固定验收时
+应成对注入来源 checkout 与对应 manager 可执行文件：
 
 ```bash
 RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools \
@@ -292,7 +296,10 @@ RS_INFRA_TOOLS_BIN=/path/to/rs-infra-tools/target/release/rs-infra-tools \
 
 需要固定 manager 时，对 `./.infra/bin/ci-check.sh` 和
 `./scripts/check-project-coverage.sh` 使用相同的两个变量。T2 覆盖率流水线夹具也可直接
-通过共享 helper 来源运行：
+通过共享 helper 来源运行。固定 T1 验收实际使用了
+`rs-infra-tools` revision `d0eb06071356d921e7ceca1148779ab25467221e` 构建的 manager，
+以及同一 checkout 中的共享 helper。复验时应从登记工作副本构建并核验对应 manager；来源
+不明、过期或曾受替身编译器/包装器影响的可执行文件不能作为验收依据：
 
 ```bash
 RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools \
@@ -321,7 +328,7 @@ RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools \
 
 ```text
 <隔离根>/rust-common/{rs-config,rs-value,rs-datatype}
-<隔离根>/rust-infra/{rs-infra-tools,rs-infra-ci}（可选来源，用于固定验收）
+<隔离根>/rust-infra-tools（可选来源，用于固定验收）
 ```
 
 在这些相对位置放置 TSV 指定提交的干净 Cargo 依赖 checkout；也可以先留空缺位置，让准备脚本补齐。
