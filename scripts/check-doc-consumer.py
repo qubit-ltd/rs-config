@@ -166,6 +166,7 @@ def _toml_value(value: object) -> str:
 
 
 def _manifest(dependencies: dict, root: Path) -> str:
+    project_root = root.resolve()
     lines = [
         "[package]",
         'name = "doc-consumer"',
@@ -178,9 +179,9 @@ def _manifest(dependencies: dict, root: Path) -> str:
     local_dependencies = {}
     for name, value in dependencies.items():
         if isinstance(value, dict) and value.get("path") == "../rs-config":
-            local_dependencies[name] = {**value, "path": str(root.resolve())}
+            local_dependencies[name] = {**value, "path": str(project_root)}
         elif isinstance(value, dict) and value.get("path") == "../rs-datatype":
-            local_dependencies[name] = {**value, "path": str((root.parent / "rs-datatype").resolve())}
+            local_dependencies[name] = {**value, "path": str(project_root.parent / "rs-datatype")}
         else:
             local_dependencies[name] = value
     lines.extend(f"{name} = {_toml_value(value)}" for name, value in local_dependencies.items())

@@ -7,6 +7,7 @@ from __future__ import annotations
 import importlib.machinery
 import importlib.util
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import tomllib
@@ -174,6 +175,37 @@ class TemporaryConsumerTests(unittest.TestCase):
         (fixture.parent / "src").mkdir()
         (fixture.parent / "src/main.rs").write_text("fn main() {}\n", encoding="utf-8")
         return root
+
+    def test_generated_manifest_keeps_the_logical_datatype_sibling_path(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            source = base / "fixed-rs-datatype"
+            source.mkdir()
+            (source / "Cargo.toml").write_text('[package]\nname = "qubit-datatype"\n', encoding="utf-8")
+            generated_paths = []
+            for layout, use_symlink in (("physical", False), ("symlink", True)):
+                parent = base / layout
+                root = parent / "rs-config"
+                root.mkdir(parents=True)
+                sibling = parent / "rs-datatype"
+                if use_symlink:
+                    sibling.symlink_to(source, target_is_directory=True)
+                else:
+                    shutil.copytree(source, sibling)
+
+                manifest = tomllib.loads(
+                    CHECKER._manifest(CHECKER.expected_dependencies(), root)
+                )
+                path = manifest["dependencies"]["qubit-datatype"]["path"]
+                self.assertEqual(path, str(root.resolve().parent / "rs-datatype"))
+                if use_symlink:
+                    self.assertTrue(Path(path).is_symlink())
+                    self.assertNotEqual(path, str(Path(path).resolve()))
+                else:
+                    self.assertTrue(Path(path).is_dir())
+                self.assertEqual(Path(path).resolve(), source.resolve() if use_symlink else sibling.resolve())
+                generated_paths.append(path)
+            self.assertNotEqual(generated_paths[0], generated_paths[1])
 
     def test_consumers_resolve_the_local_crate_in_temporary_projects(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

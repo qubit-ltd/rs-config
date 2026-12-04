@@ -1142,6 +1142,17 @@ class CoveragePipelineTests(unittest.TestCase):
         self.assertIn("coverage_pipeline_tests.py", hook)
         self.assertIn("check-doc-examples.py", hook)
 
+    def test_json_fixture_tests_require_locked_dependency_resolution(self) -> None:
+        hook = (ROOT / ".infra/project-ci-check.local.sh").read_text(encoding="utf-8")
+        self.assertIn(
+            "cargo test --locked --manifest-path tests/fixtures/arbitrary_precision/Cargo.toml",
+            hook,
+        )
+        self.assertIn(
+            "cargo test --locked --manifest-path tests/fixtures/standard_json/Cargo.toml",
+            hook,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
