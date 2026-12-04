@@ -331,7 +331,8 @@ impl Config {
         <Self as ConfigReader>::get_any_interpolated(self, names)
     }
 
-    /// Gets an optional value from the first candidate whose conversion succeeds.
+    /// Gets an optional value from the first candidate whose conversion
+    /// succeeds.
     ///
     /// # Type Parameters
     ///
@@ -399,7 +400,8 @@ impl Config {
     /// non-defaultable missing collection element, stop immediately. Scalar
     /// strings are checked for blankness after expansion; built-in collection
     /// strings expand and convert one element at a time. An empty `Vec<T>`
-    /// succeeds, while an empty collection read as a built-in scalar is an error.
+    /// succeeds, while an empty collection read as a built-in scalar is an
+    /// error.
     #[inline(always)]
     pub fn get_optional_any_interpolated<T>(&self, names: impl ConfigNames) -> ConfigResult<Option<T>>
     where

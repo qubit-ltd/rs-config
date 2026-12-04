@@ -171,7 +171,8 @@ pub trait ConfigReader: internal::Sealed {
     ///
     /// # Type Parameters
     ///
-    /// * `T` - Target type parsed from the selected property using [`FromConfig`].
+    /// * `T` - Target type parsed from the selected property using
+    ///   [`FromConfig`].
     ///
     /// # Parameters
     ///
@@ -323,7 +324,8 @@ pub trait ConfigReader: internal::Sealed {
     ///
     /// # Type Parameters
     ///
-    /// * `T` - Type converted from the configured property or returned as the typed default.
+    /// * `T` - Type converted from the configured property or returned as the
+    ///   typed default.
     ///
     /// # Parameters
     ///
@@ -586,7 +588,8 @@ pub trait ConfigReader: internal::Sealed {
         })
     }
 
-    /// Reads an optional value from the first candidate whose conversion succeeds.
+    /// Reads an optional value from the first candidate whose conversion
+    /// succeeds.
     ///
     /// All keys are validated before lookup. Candidates are then checked and
     /// converted in priority order; absent, unset, and policy-missing
@@ -662,7 +665,8 @@ pub trait ConfigReader: internal::Sealed {
     /// non-defaultable missing collection element, stop immediately. Scalar
     /// string blankness is checked on expanded text. Built-in collections
     /// expand and convert string elements one at a time. An empty `Vec<T>`
-    /// succeeds, while an empty collection read as a built-in scalar is an error.
+    /// succeeds, while an empty collection read as a built-in scalar is an
+    /// error.
     fn get_optional_any_interpolated<T>(&self, names: impl ConfigNames) -> ConfigResult<Option<T>>
     where
         T: FromConfig,
