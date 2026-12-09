@@ -108,6 +108,46 @@ struct LimitedInvalidKeySource;
 
 struct RecoveringAssignmentBudgetSource;
 
+struct RecoveringInvalidKeySource;
+
+impl ConfigSource for RecoveringInvalidKeySource {
+    fn source_id(&self) -> String {
+        "custom:recovering-invalid-key".to_owned()
+    }
+
+    fn limits(&self) -> SourceLimits {
+        SourceLimits::builder().max_properties(1).build()
+    }
+
+    fn load_into(&self, context: &mut SourceLoadContext<'_>) -> ConfigResult<()> {
+        let error = context
+            .set("bad..key", "invalid")
+            .expect_err("the malformed key should be rejected");
+        assert!(matches!(
+            &error,
+            ConfigError::SourceInvalidKey { source_id, key, .. }
+                if source_id == "custom:recovering-invalid-key" && key == "bad..key"
+        ));
+        assert_eq!(error.source_id(), Some("custom:recovering-invalid-key"));
+
+        let error = context
+            .set("valid.key", "also rejected")
+            .expect_err("the rejected malformed assignment should retain its property charge");
+        assert!(matches!(
+            &error,
+            ConfigError::SourceLimitExceeded {
+                kind: SourceLimitKind::PropertyCount,
+                limit: 1,
+                observed_at_least: 2,
+                ..
+            }
+        ));
+        assert_eq!(error.source_id(), Some("custom:recovering-invalid-key"));
+        assert_eq!(error.source_budget_id(), Some("custom:recovering-invalid-key"));
+        Ok(())
+    }
+}
+
 impl ConfigSource for InvalidKeySource {
     fn source_id(&self) -> String {
         "custom:invalid".to_owned()
@@ -372,6 +412,15 @@ fn test_assignment_budget_failure_preserves_other_dimensions_and_discards_write(
         !config.contains("legal.key").expect("legal key lookup should succeed"),
         "the rejected assignment should not be partially written"
     );
+}
+
+#[test]
+fn test_assignment_charge_is_retained_after_invalid_key() {
+    let config = RecoveringInvalidKeySource
+        .load()
+        .expect("the source should finish after handling both assignment errors");
+
+    assert!(config.is_empty(), "rejected assignments should not be written");
 }
 
 #[test]
