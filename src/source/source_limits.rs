@@ -12,7 +12,7 @@ use serde::Serialize;
 
 /// Default maximum source document size: 8 MiB.
 pub const DEFAULT_MAX_SOURCE_INPUT_BYTES: usize = 8 * 1024 * 1024;
-/// Default maximum number of properties emitted by one source.
+/// Default maximum number of accepted property assignments per source scope.
 pub const DEFAULT_MAX_SOURCE_PROPERTIES: usize = 65_536;
 /// Default maximum number of parsed structural nodes.
 pub const DEFAULT_MAX_SOURCE_NODES: usize = 262_144;
@@ -132,7 +132,12 @@ impl SourceLimits {
         self.max_input_bytes
     }
 
-    /// Returns the maximum number of emitted properties.
+    /// Returns the maximum number of accepted property assignments per scope
+    /// during one load. Repeated assignments, including assignments later
+    /// overwritten, each count. Composite sources charge assignments against
+    /// both local and ancestor budgets. A limit of 1 rejects a second
+    /// assignment even when it targets the same key; a larger limit can allow
+    /// multiple assignments that leave only one final key.
     #[inline(always)]
     #[must_use = "use the returned value"]
     pub const fn max_properties(self) -> usize {

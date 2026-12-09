@@ -37,7 +37,7 @@ use super::SourceLimits;
 pub struct SourceLimitsBuilder {
     /// Maximum input bytes accepted from one source.
     max_input_bytes: usize,
-    /// Maximum properties emitted by one source.
+    /// Maximum accepted property assignments per source scope.
     max_properties: usize,
     /// Maximum structural nodes parsed by one source.
     max_nodes: usize,
@@ -86,11 +86,18 @@ impl SourceLimitsBuilder {
         self
     }
 
-    /// Sets the maximum number of emitted properties.
+    /// Sets the maximum number of accepted property assignments per scope
+    /// during one load. Repeated assignments, including assignments later
+    /// overwritten, each count. Composite sources charge assignments against
+    /// both local and ancestor budgets. A limit of 1 rejects a second
+    /// assignment even when it targets the same key; a larger limit can allow
+    /// multiple assignments that leave only one final key.
     ///
     /// # Parameters
     ///
-    /// * `maximum` - Maximum number of properties emitted by one source.
+    /// * `maximum` - Maximum accepted assignments per scope during one load;
+    ///   repeated or overwritten assignments count, and composite sources
+    ///   charge them against local and ancestor budgets.
     ///
     /// # Returns
     ///
