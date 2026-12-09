@@ -12,7 +12,8 @@ use serde::Serialize;
 
 /// Default maximum source document size: 8 MiB.
 pub const DEFAULT_MAX_SOURCE_INPUT_BYTES: usize = 8 * 1024 * 1024;
-/// Default maximum number of accepted property-assignment charges per source scope.
+/// Default maximum number of accepted property-assignment charges per source
+/// scope.
 pub const DEFAULT_MAX_SOURCE_PROPERTIES: usize = 65_536;
 /// Default maximum number of parsed structural nodes.
 pub const DEFAULT_MAX_SOURCE_NODES: usize = 262_144;
@@ -97,7 +98,8 @@ pub use source_limits_builder::SourceLimitsBuilder;
 pub struct SourceLimits {
     /// Maximum input bytes accepted from one source.
     max_input_bytes: usize,
-    /// Maximum cumulative property-assignment charges for this scope in one load.
+    /// Maximum cumulative property-assignment charges for this scope in one
+    /// load.
     max_properties: usize,
     /// Maximum structural nodes parsed by one source.
     max_nodes: usize,
