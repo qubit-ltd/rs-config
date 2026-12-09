@@ -248,13 +248,13 @@ Serde 序列化会输出确定性的 V1 JSON 封装，其中包含显式 `versio
 
 有界表示失败使用 `ConfigWireDecodeError::Representation { path, reason }`。路径是相对于
 wire 文档根的 JSON Pointer，因此 `/properties/server.port/value` 中的点属于单个 property
-名称；它与点分配置路径不同。预检会识别未知封装字段和已出现封装字段的类型错误；仅当
-`properties` 对象存在时才检查其中配置项的必需字段。缺少配置项 `value` 仍归类为
-`Representation { reason: MissingField }`，路径为 `/properties/<property-name>/value`，与
-`test_config_wire_reports_missing_property_value` 的断言一致。其他深层失败安全地归类为
-`InvalidValue`，不包含输入值，也不声称保留原始源码坐标。Pointer 段中的 `~` 转义为 `~0`，`/`
-转义为 `~1`；遇到不安全的未知段时路径会在其前截断，因此诊断不会泄露任意输入键或值。业务错误的
-可观察分类从 `Json(Data)` 变为 `Representation`；语法、预算和领域限额错误仍分别处理。
+名称；它与点分配置路径不同。路径可能包含输入 `properties` 映射中的键，即使该键尚未通过配置领域校验。
+Pointer 段中的 `~` 转义为 `~0`，`/` 转义为 `~1`。未知字段名和不安全的嵌套段可能被省略，因此路径可能停在
+文档根或父对象。预检会识别未知封装字段和已出现封装字段的类型错误；仅当 `properties` 对象存在时才检查
+其中配置项的必需字段。缺少配置项 `value` 仍归类为 `Representation { reason: MissingField }`，路径为
+`/properties/<property-name>/value`，与 `test_config_wire_reports_missing_property_value` 的断言一致。
+其他深层失败安全地归类为 `InvalidValue`；被拒绝的值和底层 Serde 消息仍会脱敏，路径也不声称保留原始源码坐标。
+业务错误的可观察分类从 `Json(Data)` 变为 `Representation`；语法、预算和领域限额错误仍分别处理。
 
 持久化序列化与 `ConfigSerdeExt` 读取业务结构体是不同能力。本次不增加业务结构体反向展平
 写入配置的 serializer，现有 Wire V1 表示保持不变。
