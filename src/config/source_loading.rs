@@ -10,7 +10,6 @@
 use std::path::Path;
 
 use super::Config;
-use crate::ConfigResult;
 use crate::source::ConfigSource;
 use crate::source::EnvConfigOptions;
 use crate::source::EnvConfigSource;
@@ -21,6 +20,7 @@ use crate::source::PropertiesConfigSource;
 use crate::source::TomlConfigSource;
 #[cfg(feature = "yaml")]
 use crate::source::YamlConfigSource;
+use crate::ConfigResult;
 use crate::source::load_source;
 
 impl Config {
@@ -134,14 +134,20 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// Returns [`crate::ConfigError`] if a matching environment key or value is
-    /// not valid Unicode, loading exceeds a source limit, or an ordinary key
-    /// validation check fails ([`crate::ConfigError::SourceParseError`]). A
-    /// transformation that produces an empty key or malformed dotted key, or
-    /// enabled normalization that maps distinct names to the same key, returns
-    /// [`crate::ConfigError::KeyConflict`]. Matching non-Unicode names return
-    /// a redacted source parse error. This convenience method always
-    /// uses [`crate::source::SourceLimits::default`]. To customize limits,
+    /// Returns [`crate::ConfigError::SourceParseError`] when ordinary key
+    /// validation fails, or when a matching environment key or value is not
+    /// valid Unicode. A redacted parse error is used for non-Unicode names and
+    /// values. When `strip_prefix` or `double_underscores_to_dots` is enabled,
+    /// the transformed key is checked for an empty key or empty dotted segment;
+    /// either shape error returns [`crate::ConfigError::KeyConflict`], even if
+    /// the empty segment was already present before transformation. For
+    /// example, `Q_BAD..KEY` with only lowercasing enabled fails ordinary key
+    /// validation as `SourceParseError`; enabling either structural
+    /// transformation makes its empty segment a `KeyConflict`. If enabled
+    /// normalization maps distinct names to the same key, loading also returns
+    /// `KeyConflict`. Source limit failures retain their specific limit error
+    /// category. This convenience method always uses
+    /// [`crate::source::SourceLimits::default`]. To customize limits,
     /// build an [`EnvConfigSource`] with [`EnvConfigSource::builder`] and
     /// [`crate::source::SourceLimitsBuilder`], then load it with
     /// [`Self::from_source`] or [`Self::merge_properties_from_source`].
