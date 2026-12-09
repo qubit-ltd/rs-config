@@ -106,6 +106,8 @@ struct InvalidNullKeySource;
 
 struct LimitedInvalidKeySource;
 
+struct RecoveringAssignmentBudgetSource;
+
 impl ConfigSource for InvalidKeySource {
     fn source_id(&self) -> String {
         "custom:invalid".to_owned()
@@ -145,6 +147,58 @@ impl ConfigSource for LimitedInvalidKeySource {
 
     fn load_into(&self, context: &mut SourceLoadContext<'_>) -> ConfigResult<()> {
         context.set("bad..key", "unused")
+    }
+}
+
+impl ConfigSource for RecoveringAssignmentBudgetSource {
+    fn source_id(&self) -> String {
+        "custom:recovering-assignment-budget".to_owned()
+    }
+
+    fn limits(&self) -> SourceLimits {
+        SourceLimits::builder()
+            .max_nodes(1)
+            .max_properties(0)
+            .build()
+    }
+
+    fn load_into(&self, context: &mut SourceLoadContext<'_>) -> ConfigResult<()> {
+        let error = context
+            .set("legal.key", "discarded")
+            .expect_err("the property limit should reject the assignment");
+        assert!(matches!(
+            &error,
+            ConfigError::SourceLimitExceeded {
+                kind: SourceLimitKind::PropertyCount,
+                limit: 0,
+                observed_at_least: 1,
+                ..
+            }
+        ));
+        assert_eq!(error.source_id(), Some("custom:recovering-assignment-budget"));
+        assert_eq!(
+            error.source_budget_id(),
+            Some("custom:recovering-assignment-budget")
+        );
+
+        let error = context
+            .consume_nodes(1)
+            .expect_err("the node limit should remain available after the rejected assignment");
+        assert!(matches!(
+            &error,
+            ConfigError::SourceLimitExceeded {
+                kind: SourceLimitKind::NodeCount,
+                limit: 1,
+                observed_at_least: 2,
+                ..
+            }
+        ));
+        assert_eq!(error.source_id(), Some("custom:recovering-assignment-budget"));
+        assert_eq!(
+            error.source_budget_id(),
+            Some("custom:recovering-assignment-budget")
+        );
+        Ok(())
     }
 }
 
@@ -304,8 +358,31 @@ fn test_assignment_budget_failure_keeps_source_limit_error() {
         .load()
         .expect_err("assignment budget should fail before key validation");
 
-    assert_eq!(error.kind(), ConfigErrorKind::SourceLimitExceeded);
+    assert!(matches!(
+        &error,
+        ConfigError::SourceLimitExceeded {
+            kind: SourceLimitKind::PropertyCount,
+            limit: 0,
+            observed_at_least: 1,
+            ..
+        }
+    ));
     assert_eq!(error.source_id(), Some("custom:limited-invalid"));
+    assert_eq!(error.source_budget_id(), Some("custom:limited-invalid"));
+}
+
+#[test]
+fn test_assignment_budget_failure_preserves_other_dimensions_and_discards_write() {
+    let config = RecoveringAssignmentBudgetSource
+        .load()
+        .expect("the source should finish after handling both budget errors");
+
+    assert!(
+        !config
+            .contains("legal.key")
+            .expect("legal key lookup should succeed"),
+        "the rejected assignment should not be partially written"
+    );
 }
 
 #[test]
