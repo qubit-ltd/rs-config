@@ -321,6 +321,10 @@ class CoveragePipelineTests(unittest.TestCase):
             "RS_INFRA_NETWORK_MAX_ATTEMPTS": "1",
             "RS_INFRA_BOOTSTRAP_LOCK_TIMEOUT_SECONDS": "3",
         })
+        # The parent reads the real helper, while this child must cold-resolve
+        # its own synthetic helper source and prepare its pinned dependency.
+        env.pop("RS_INFRA_SHARED_ROOT", None)
+        env.pop("RS_INFRA_TOOLS_BIN", None)
 
         def git(*args: str, cwd: Path | None = None) -> str:
             result = subprocess.run([real_git, *args], cwd=cwd, env=env, capture_output=True, text=True, check=True)
@@ -423,10 +427,24 @@ class CoveragePipelineTests(unittest.TestCase):
                 self.assertEqual(ordinary.returncode, 0, ordinary.stdout + ordinary.stderr)
                 prepare_root = self.temporary_root / "prepare"
                 prepare_root.mkdir()
-                prepare_env, _ = self.make_prepare_fixture(prepare_root)
+                prepare_env, revisions = self.make_prepare_fixture(prepare_root)
+                self.assertNotIn("RS_INFRA_SHARED_ROOT", prepare_env)
+                self.assertNotIn("RS_INFRA_TOOLS_BIN", prepare_env)
                 prepare = Path(prepare_env["RS_INFRA_PROJECT_ROOT"]) / ".infra/bin/prepare-local-path-dependencies.sh"
                 result = subprocess.run(["bash", str(prepare)], cwd=Path(prepare_env["RS_INFRA_PROJECT_ROOT"]), env=prepare_env, capture_output=True, text=True, timeout=60)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                cached_source = prepare_root / "cache/rs-infra/sources/rs-infra-tools" / revisions["rs-infra-tools"]
+                self.assertTrue(cached_source.is_dir(), "bootstrap must cold-fetch its manager source")
+                self.assertEqual(
+                    subprocess.check_output([git, "-C", str(cached_source), "rev-parse", "HEAD"], env=prepare_env, text=True).strip(),
+                    revisions["rs-infra-tools"],
+                )
+                prepared_dependency = prepare_root / "deps/rs-operation"
+                self.assertEqual(
+                    subprocess.check_output([git, "-C", str(prepared_dependency), "rev-parse", "HEAD"], env=prepare_env, text=True).strip(),
+                    revisions["rs-operation"],
+                    "cold helper must prepare the pinned local dependency",
+                )
             finally:
                 nested_case.doCleanups()
         self.assertEqual(outer_snapshot(), before)
@@ -463,12 +481,26 @@ class CoveragePipelineTests(unittest.TestCase):
             prepare_root = self.temporary_root / "prepare-external-git-settings"
             prepare_root.mkdir()
             prepare_env, revisions = self.make_prepare_fixture(prepare_root)
+            self.assertNotIn("RS_INFRA_SHARED_ROOT", prepare_env)
+            self.assertNotIn("RS_INFRA_TOOLS_BIN", prepare_env)
             self.assertEqual(prepare_env["GIT_ALLOW_PROTOCOL"], "file:https:ssh")
             self.assertEqual(os.environ["GIT_ALLOW_PROTOCOL"], "https:ssh")
             project = Path(prepare_env["RS_INFRA_PROJECT_ROOT"])
             prepare = project / ".infra/bin/prepare-local-path-dependencies.sh"
             result = subprocess.run(["bash", str(prepare)], cwd=project, env=prepare_env, capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            cached_source = prepare_root / "cache/rs-infra/sources/rs-infra-tools" / revisions["rs-infra-tools"]
+            self.assertTrue(cached_source.is_dir(), "bootstrap must cold-fetch its manager source")
+            self.assertEqual(
+                subprocess.check_output([git, "-C", str(cached_source), "rev-parse", "HEAD"], env=prepare_env, text=True).strip(),
+                revisions["rs-infra-tools"],
+            )
+            prepared_dependency = prepare_root / "deps/rs-operation"
+            self.assertEqual(
+                subprocess.check_output([git, "-C", str(prepared_dependency), "rev-parse", "HEAD"], env=prepare_env, text=True).strip(),
+                revisions["rs-operation"],
+                "cold helper must prepare the pinned local dependency",
+            )
             for name in revisions:
                 checkout = prepare_root / "deps" / name
                 if name.startswith("rs-infra-"):

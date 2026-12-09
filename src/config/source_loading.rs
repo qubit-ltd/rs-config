@@ -105,8 +105,12 @@ impl Config {
     /// Returns [`crate::ConfigError`] if a matching environment key or value is
     /// not valid Unicode, or if a loaded key/value exceeds the default source
     /// byte, node, assignment, or depth limits, or if normalized names conflict
-    /// ([`crate::ConfigError::KeyConflict`]). Invalid normalized keys are
-    /// rejected as source parse errors. This convenience method always uses
+    /// ([`crate::ConfigError::KeyConflict`]). Prefix removal or double-underscore
+    /// conversion that produces an empty key or a malformed dotted key also
+    /// returns [`crate::ConfigError::KeyConflict`]. Other invalid normalized
+    /// keys return [`crate::ConfigError::SourceParseError`]. Matching
+    /// non-Unicode names return a redacted source parse error. This convenience
+    /// method always uses
     /// [`crate::source::SourceLimits::default`]. To customize limits, build an
     /// [`EnvConfigSource`] with [`EnvConfigSource::builder`] and
     /// [`crate::source::SourceLimitsBuilder`], then load it with
@@ -131,10 +135,12 @@ impl Config {
     /// # Errors
     ///
     /// Returns [`crate::ConfigError`] if a matching environment key or value is
-    /// not valid Unicode, a transformed key is invalid
-    /// ([`crate::ConfigError::SourceParseError`]), loading exceeds a source
-    /// limit, or enabled normalization maps distinct names to the same key
-    /// ([`crate::ConfigError::KeyConflict`]). This convenience method always
+    /// not valid Unicode, loading exceeds a source limit, or an ordinary key
+    /// validation check fails ([`crate::ConfigError::SourceParseError`]). A
+    /// transformation that produces an empty key or malformed dotted key, or
+    /// enabled normalization that maps distinct names to the same key, returns
+    /// [`crate::ConfigError::KeyConflict`]. Matching non-Unicode names return
+    /// a redacted source parse error. This convenience method always
     /// uses [`crate::source::SourceLimits::default`]. To customize limits,
     /// build an [`EnvConfigSource`] with [`EnvConfigSource::builder`] and
     /// [`crate::source::SourceLimitsBuilder`], then load it with

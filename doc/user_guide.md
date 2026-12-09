@@ -974,9 +974,12 @@ Pointer relative to the wire document, such as `/properties/server.port/value`;
 the dot in `server.port` is part of one property name. JSON Pointer escapes
 `~` as `~0` and `/` as `~1`. This differs from dotted configuration paths such
 as `server.port` returned by typed reads. The bounded precheck identifies
-missing fields, invalid envelope types, and unknown fields. Other nested decode
-failures use the safe, general `InvalidValue` reason. The decoder does not
-include invalid input values or invent source line and column coordinates.
+missing fields, invalid envelope types, and unknown fields. Unknown-field paths
+may point to the document root or a parent object, and a nested path may stop
+before a sensitive segment. Other nested decode failures use the safe, general
+`InvalidValue` reason. The decoder does not include invalid input values.
+Representation paths do not carry source coordinates. Adapter `Json` errors
+retain the line and column supplied by the JSON adapter.
 Business representation failures that previously surfaced as
 `Json(Data)` are now classified as `Representation`; callers matching the
 former category should handle this variant. Syntax and budget failures retain
@@ -1231,7 +1234,7 @@ a valid port is a separate business validation decision.
 3. lowercase the remaining name; and
 4. convert `__` to `.` while preserving single `_`.
 
-For example, `APP_DATABASE__MAX_CONNECTIONS` becomes `database.max_connections`. Use `EnvConfigOptions` when only some transformations are wanted. If two distinct environment names collapse to the same normalized key, loading returns `KeyConflict` rather than selecting one silently. The error reports the conflicting environment names in lexicographic order, so its diagnostics do not depend on the operating system's environment-variable iteration order.
+For example, `APP_DATABASE__MAX_CONNECTIONS` becomes `database.max_connections`. Use `EnvConfigOptions` when only some transformations are wanted. If two distinct environment names collapse to the same normalized key, loading returns `KeyConflict` rather than selecting one silently. The error reports the conflicting environment names in lexicographic order, so its diagnostics do not depend on the operating system's environment-variable iteration order. Removing a prefix or converting double underscores that produces an empty key or malformed dotted key also returns `KeyConflict`. Other configuration-key validation failures return `SourceParseError`. Matching non-Unicode names and values that cannot be read as Unicode return redacted parse errors; source-limit failures retain their limit error category.
 
 Prefix matching remains case-sensitive for Unicode names. On Unix, non-Unicode names are checked against the prefix as raw bytes; on Windows, they are checked as UTF-16 code units. A matching non-Unicode name is rejected with a redacted parse error, while an unrelated one is skipped. Other platforms cannot inspect native name units through the standard library and skip non-Unicode names for prefixed loading. If a Windows deployment has a malformed name under the configured prefix, correct that name or choose a prefix that excludes it.
 

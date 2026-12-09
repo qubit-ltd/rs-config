@@ -847,8 +847,9 @@ token，因此普通 `Deserialize` 无法执行原始输入限制。即使依赖
 JSON Pointer，例如 `/properties/server.port/value`；`server.port` 中的点属于同一个
 property 名称。JSON Pointer 会把 `~` 编码为 `~0`，把 `/` 编码为 `~1`。这与类型化读取
 返回的 `server.port` 等点分配置路径不同。有界预检会识别缺少字段、封装字段类型错误和
-未知字段；其他深层解码失败统一使用安全的通用原因 `InvalidValue`。解码器不会包含无效
-输入值，也不会伪造源码行列坐标。此前归为 `Json(Data)` 的业务表示失败现在归为
+未知字段；未知字段路径可能指向文档根或父对象，嵌套路径也可能在敏感片段之前停止。
+其他深层解码失败统一使用安全的通用原因 `InvalidValue`。解码器不会包含无效输入值。
+表示错误路径不包含源码坐标；适配器 `Json` 错误保留 JSON 适配器提供的行列。此前归为 `Json(Data)` 的业务表示失败现在归为
 `Representation`；匹配旧分类的调用方应处理此变体。语法和预算错误仍保留原有分类。
 
 `usize` 支持标量类型化读取，也可用于可选值和默认值读取：
@@ -1072,7 +1073,7 @@ fn main() -> ConfigResult<()> {
 3. 将剩余名称转为小写；
 4. 把 `__` 转换为 `.`，单个 `_` 保留。
 
-例如，`APP_DATABASE__MAX_CONNECTIONS` 会变成 `database.max_connections`。如果只需要部分转换，可以使用 `EnvConfigOptions`。如果两个不同的环境变量名称经过规范化后变成同一个配置键，加载会返回 `KeyConflict`，不会静默选择其中一个；错误会按字典序报告冲突名称，因此诊断信息不依赖操作系统的环境变量遍历顺序。
+例如，`APP_DATABASE__MAX_CONNECTIONS` 会变成 `database.max_connections`。如果只需要部分转换，可以使用 `EnvConfigOptions`。如果两个不同的环境变量名称经过规范化后变成同一个配置键，加载会返回 `KeyConflict`，不会静默选择其中一个；错误会按字典序报告冲突名称，因此诊断信息不依赖操作系统的环境变量遍历顺序。去除前缀或转换双下划线后若产生空键或格式错误的点分键，也会返回 `KeyConflict`。其他配置键校验失败返回 `SourceParseError`。匹配到的非 Unicode 名称、无法读取为 Unicode 的值会返回脱敏解析错误；来源限制失败保留对应的限制错误类别。
 
 Unicode 名称的前缀匹配区分大小写。在 Unix 上，非 Unicode 名称按原始字节与前缀比较；在 Windows 上，则按 UTF-16 代码单元比较。匹配前缀的非 Unicode 名称会返回脱敏的解析错误，无关名称仍会跳过。其他平台无法通过标准库检查名称的原生单元，因此带前缀加载时会跳过非 Unicode 名称。如果 Windows 部署中存在匹配前缀的无效名称，请修正该名称，或调整前缀以排除它。
 

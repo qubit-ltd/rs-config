@@ -369,8 +369,10 @@ impl Config {
     /// [`ConfigWireDecodeError::LimitQuantity`]. A decoded value that violates
     /// the persisted wire shape produces
     /// [`ConfigWireDecodeError::Representation`], which provides a `path` JSON
-    /// Pointer to the offending field (for example,
-    /// `/properties/server.port/value`) and a `reason` classified by
+    /// Pointer to a safe location (for example,
+    /// `/properties/server.port/value`). A path may identify the document root
+    /// or a parent object, and nested paths may stop before a sensitive
+    /// segment. The `reason` is classified by
     /// [`crate::ConfigWireRepresentationErrorKind`] as `MissingField`,
     /// `InvalidType`, `UnknownField`, or `InvalidValue`. This safe
     /// classification exposes neither the rejected value nor a Serde
@@ -378,8 +380,9 @@ impl Config {
     /// configuration invariant produce
     /// [`ConfigWireDecodeError::InvalidConfig`].
     /// [`ConfigWireDecodeError::Json`] represents an adapter deserialization
-    /// failure; its line and column can be zero for business decoding and do
-    /// not locate a `Representation` error. Unlike ordinary [`Deserialize`],
+    /// failure and carries the line and column supplied by the adapter; those
+    /// coordinates do not locate a `Representation` error. Unlike ordinary
+    /// [`Deserialize`],
     /// this API also admits the original JSON slice against its raw-input
     /// limit.
     pub fn decode_json_slice(input: &[u8]) -> Result<Self, ConfigWireDecodeError> {
@@ -414,17 +417,18 @@ impl Config {
     /// produce [`ConfigWireDecodeError::LimitExceeded`] or
     /// [`ConfigWireDecodeError::LimitQuantity`]. A value that violates the
     /// persisted wire shape produces [`ConfigWireDecodeError::Representation`]
-    /// with a `path` JSON Pointer to the offending field, such as
-    /// `/properties/server.port/value`, and a `reason` classified by
+    /// with a `path` JSON Pointer to a safe location, such as
+    /// `/properties/server.port/value`. A path may identify the document root
+    /// or a parent object, and nested paths may stop before a sensitive
+    /// segment. The `reason` is classified by
     /// [`crate::ConfigWireRepresentationErrorKind`] as `MissingField`,
     /// `InvalidType`, `UnknownField`, or `InvalidValue`. This safe
     /// classification exposes neither the rejected value nor a Serde
     /// message. Values with a valid wire shape that violate a configuration
     /// invariant produce [`ConfigWireDecodeError::InvalidConfig`].
     /// [`ConfigWireDecodeError::Json`] reports an adapter deserialization
-    /// failure. Since business decoding validates a materialized JSON value,
-    /// its line and column may be zero and are not source coordinates for
-    /// `Representation` failures.
+    /// failure and carries the line and column supplied by the adapter. These
+    /// coordinates do not locate `Representation` failures.
     pub fn decode_json_slice_with_limits(
         input: &[u8],
         limits: ConfigWireLimits,
