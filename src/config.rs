@@ -359,9 +359,10 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// Returns a [`ConfigWireDecodeError::Syntax`] when the JSON adapter rejects
-    /// the document syntax, [`ConfigWireDecodeError::Adapter`] when the adapter
-    /// cannot admit or read the input, or [`ConfigWireDecodeError::Budget`] or
+    /// Returns a [`ConfigWireDecodeError::Syntax`] when the JSON adapter
+    /// rejects the document syntax, [`ConfigWireDecodeError::Adapter`] when
+    /// the adapter cannot admit or read the input, or
+    /// [`ConfigWireDecodeError::Budget`] or
     /// [`ConfigWireDecodeError::Quantity`] when shared JSON accounting fails.
     /// Configuration-specific resource ceilings produce
     /// [`ConfigWireDecodeError::LimitExceeded`] or
@@ -378,7 +379,8 @@ impl Config {
     /// [`ConfigWireDecodeError::Json`] represents an adapter deserialization
     /// failure; its line and column can be zero for business decoding and do
     /// not locate a `Representation` error. Unlike ordinary [`Deserialize`],
-    /// this API also admits the original JSON slice against its raw-input limit.
+    /// this API also admits the original JSON slice against its raw-input
+    /// limit.
     pub fn decode_json_slice(input: &[u8]) -> Result<Self, ConfigWireDecodeError> {
         Self::decode_json_slice_with_limits(input, ConfigWireLimits::default())
     }
