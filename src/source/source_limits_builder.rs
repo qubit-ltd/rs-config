@@ -37,7 +37,7 @@ use super::SourceLimits;
 pub struct SourceLimitsBuilder {
     /// Maximum input bytes accepted from one source.
     max_input_bytes: usize,
-    /// Maximum accepted property assignments per source scope.
+    /// Maximum cumulative property-assignment charges per scope in one load.
     max_properties: usize,
     /// Maximum structural nodes parsed by one source.
     max_nodes: usize,
@@ -86,18 +86,22 @@ impl SourceLimitsBuilder {
         self
     }
 
-    /// Sets the maximum number of accepted property assignments per scope
+    /// Sets the maximum cumulative property-assignment charges per scope
     /// during one load. Repeated assignments, including assignments later
-    /// overwritten, each count. Composite sources charge assignments against
-    /// both local and ancestor budgets. A limit of 1 rejects a second
-    /// assignment even when it targets the same key; a larger limit can allow
-    /// multiple assignments that leave only one final key.
+    /// overwritten, each consume a charge. Composite sources are constrained
+    /// by both local and ancestor budgets. A charge accepted here remains
+    /// consumed if a later key or final-state check in
+    /// [`crate::source::SourceLoadContext::set`] or
+    /// [`crate::source::SourceLoadContext::set_null`] rejects the write. A
+    /// limit of 1 rejects a second assignment even when it targets the same
+    /// key; a larger limit can allow multiple assignments that leave only one
+    /// final key.
     ///
     /// # Parameters
     ///
-    /// * `maximum` - Maximum accepted assignments per scope during one load;
-    ///   repeated or overwritten assignments count, and composite sources
-    ///   charge them against local and ancestor budgets.
+    /// * `maximum` - Maximum cumulative property-assignment charges per scope
+    ///   during one load. Repeated or overwritten assignments consume charges,
+    ///   and composite sources apply them to local and ancestor budgets.
     ///
     /// # Returns
     ///

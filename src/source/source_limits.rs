@@ -12,7 +12,7 @@ use serde::Serialize;
 
 /// Default maximum source document size: 8 MiB.
 pub const DEFAULT_MAX_SOURCE_INPUT_BYTES: usize = 8 * 1024 * 1024;
-/// Default maximum number of accepted property assignments per source scope.
+/// Default maximum number of accepted property-assignment charges per source scope.
 pub const DEFAULT_MAX_SOURCE_PROPERTIES: usize = 65_536;
 /// Default maximum number of parsed structural nodes.
 pub const DEFAULT_MAX_SOURCE_NODES: usize = 262_144;
@@ -34,7 +34,7 @@ pub use source_limits_builder::SourceLimitsBuilder;
 
 /// Resource limits for one configuration source load.
 ///
-/// Input bytes, emitted properties, parsed nodes, parser tokens, and
+/// Input bytes, property-assignment charges, parsed nodes, parser tokens, and
 /// descendant-source admissions are cumulative budgets: every accepted
 /// consumption is retained for the lifetime of one load session, while a
 /// rejected grouped consumption leaves every local and aggregate scope
@@ -48,9 +48,16 @@ pub use source_limits_builder::SourceLimitsBuilder;
 /// for each input. These limits do not synchronize access or manage resource
 /// lifetimes. The default parser-token budget is 1,048,576 tokens per source
 /// ancestry, and the default parser-depth limit is 128 for each input.
-/// Source-count limits apply to cumulative descendant-source admissions within
-/// the scope, including nested composites and their admitted sources; the
-/// scope root itself is not counted.
+/// Property-assignment charges accumulate per scope for one load. Repeated
+/// assignments and assignments later overwritten each consume a charge. A
+/// composite source is constrained by its local budget and every ancestor
+/// budget. Once accepted, a charge remains consumed even if a later key or
+/// final-state check in [`crate::source::SourceLoadContext::set`] or
+/// [`crate::source::SourceLoadContext::set_null`] rejects the write.
+/// Source-count limits apply to cumulative descendant-source admissions
+/// within the scope, including nested composites and their admitted sources;
+/// the scope root itself is not
+/// counted.
 ///
 /// Enforcement stages depend on the source adapter. TOML and YAML admit input
 /// bytes, parser tokens, and parser nesting depth before constructing a syntax
@@ -90,7 +97,7 @@ pub use source_limits_builder::SourceLimitsBuilder;
 pub struct SourceLimits {
     /// Maximum input bytes accepted from one source.
     max_input_bytes: usize,
-    /// Maximum properties emitted by one source.
+    /// Maximum cumulative property-assignment charges for this scope in one load.
     max_properties: usize,
     /// Maximum structural nodes parsed by one source.
     max_nodes: usize,
@@ -112,7 +119,11 @@ impl SourceLimits {
         SourceLimitsBuilder::new()
     }
 
-    /// Creates a source policy with every resource limit disabled.
+    /// Creates a source policy with every configurable resource limit set to
+    /// `usize::MAX`. The built-in [`crate::source::CompositeConfigSource`]
+    /// executor still rejects the 257th active child-source edge from root
+    /// depth zero with [`crate::ConfigError::SourceLimitExceeded`] and
+    /// [`crate::source::SourceLimitKind::SourceNestingDepth`].
     pub const fn unbounded() -> Self {
         Self {
             max_input_bytes: usize::MAX,
@@ -132,12 +143,16 @@ impl SourceLimits {
         self.max_input_bytes
     }
 
-    /// Returns the maximum number of accepted property assignments per scope
+    /// Returns the maximum cumulative property-assignment charges per scope
     /// during one load. Repeated assignments, including assignments later
-    /// overwritten, each count. Composite sources charge assignments against
-    /// both local and ancestor budgets. A limit of 1 rejects a second
-    /// assignment even when it targets the same key; a larger limit can allow
-    /// multiple assignments that leave only one final key.
+    /// overwritten, each consume a charge. Composite sources are constrained by
+    /// both local and ancestor budgets. A charge accepted here remains consumed
+    /// if a later key or final-state check in
+    /// [`crate::source::SourceLoadContext::set`] or
+    /// [`crate::source::SourceLoadContext::set_null`] rejects the write. A
+    /// limit of 1 rejects a second assignment even when it targets the same
+    /// key; a larger limit can allow multiple assignments that leave
+    /// only one final key.
     #[inline(always)]
     #[must_use = "use the returned value"]
     pub const fn max_properties(self) -> usize {

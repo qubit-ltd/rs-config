@@ -203,11 +203,17 @@ impl<'a> SourceLoadSession<'a> {
         self.consume_cumulative(CumulativeDimension::InputBytes, amount)
     }
 
-    /// Charges emitted properties to every active budget scope.
+    /// Consumes property-assignment charges in every active budget scope.
+    /// Repeated assignments and assignments later overwritten each consume a
+    /// charge.
+    /// Composite sources apply the charge to their local budget and every
+    /// ancestor budget. Once accepted, the charge remains consumed if a later
+    /// key or final-state check in [`crate::source::SourceLoadContext::set`] or
+    /// [`crate::source::SourceLoadContext::set_null`] rejects the write.
     ///
     /// # Parameters
     ///
-    /// * `amount` - Number of property assignments to charge.
+    /// * `amount` - Number of property-assignment charges to consume.
     ///
     /// # Returns
     ///
