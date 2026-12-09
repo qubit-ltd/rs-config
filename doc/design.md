@@ -381,18 +381,21 @@ Bounded representation failures use
 `ConfigWireDecodeError::Representation { path, reason }`. Paths are JSON
 Pointers relative to the wire document, so `/properties/server.port/value`
 contains a single property name with a dot; this is distinct from dotted
-configuration paths. Unknown envelope fields and invalid types for present
-envelope fields are identified by precheck; required property fields are
-checked only for entries under a present `properties` object. A missing
-property `value` remains `Representation { reason: MissingField }` at
+configuration paths. A path may include a key from the input `properties`
+map before that key has passed configuration-domain validation. Pointer
+segments escape `~` as `~0` and `/` as `~1`. Unknown field names and unsafe nested
+segments may be omitted, so a path can stop at the document root or a parent
+object. Unknown envelope fields and invalid types for present envelope fields
+are identified by precheck; required property fields are checked only for
+entries under a present `properties` object. A missing property `value` remains
+`Representation { reason: MissingField }` at
 `/properties/<property-name>/value`, as asserted by
 `test_config_wire_reports_missing_property_value`. Other nested failures are
-safely classified as `InvalidValue`, without embedding input values or claiming
-original source coordinates. Pointer segments escape `~` as `~0` and `/` as
-`~1`; paths stop before unsafe unknown segments, so diagnostics do not disclose
-arbitrary input keys or values. This changes the observable business-error
-category from `Json(Data)` to `Representation`; syntax, budget, and domain
-errors retain their separate handling.
+safely classified as `InvalidValue`; rejected values and underlying Serde
+messages remain redacted, and paths do not claim original source coordinates.
+This changes the observable business-error category from `Json(Data)` to
+`Representation`; syntax, budget, and domain errors retain their separate
+handling.
 
 This persistence serialization is distinct from reading a business struct with
 `ConfigSerdeExt`. No inverse business-struct flattening serializer is introduced,
