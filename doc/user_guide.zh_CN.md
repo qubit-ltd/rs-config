@@ -1073,7 +1073,7 @@ fn main() -> ConfigResult<()> {
 3. 将剩余名称转为小写；
 4. 把 `__` 转换为 `.`，单个 `_` 保留。
 
-例如，`APP_DATABASE__MAX_CONNECTIONS` 会变成 `database.max_connections`。如果只需要部分转换，可以使用 `EnvConfigOptions`。如果两个不同的环境变量名称经过规范化后变成同一个配置键，加载会返回 `KeyConflict`，不会静默选择其中一个；错误会按字典序报告冲突名称，因此诊断信息不依赖操作系统的环境变量遍历顺序。去除前缀或转换双下划线后若产生空键或格式错误的点分键，也会返回 `KeyConflict`。其他配置键校验失败返回 `SourceParseError`。匹配到的非 Unicode 名称、无法读取为 Unicode 的值会返回脱敏解析错误；来源限制失败保留对应的限制错误类别。
+例如，`APP_DATABASE__MAX_CONNECTIONS` 会变成 `database.max_connections`。如果只需要部分转换，可以使用 `EnvConfigOptions`。如果两个不同的环境变量名称经过规范化后变成同一个配置键，加载会返回 `KeyConflict`，不会静默选择其中一个；错误会按字典序报告冲突名称，因此诊断信息不依赖操作系统的环境变量遍历顺序。启用 `strip_prefix` 或 `double_underscores_to_dots` 时，会检查转换后的键是否为空或含空点分段；这两种形状错误都会返回 `KeyConflict`，即使空段在转换前已经存在。例如，仅启用小写转换的 `Q_BAD..KEY` 会由普通键校验返回 `SourceParseError`；启用上述任一结构转换时，其空段会被识别为形状冲突并返回 `KeyConflict`。匹配到的非 Unicode 名称和无法读取为 Unicode 的值会返回脱敏解析错误。来源限制失败保留具体限制错误类别。
 
 Unicode 名称的前缀匹配区分大小写。在 Unix 上，非 Unicode 名称按原始字节与前缀比较；在 Windows 上，则按 UTF-16 代码单元比较。匹配前缀的非 Unicode 名称会返回脱敏的解析错误，无关名称仍会跳过。其他平台无法通过标准库检查名称的原生单元，因此带前缀加载时会跳过非 Unicode 名称。如果 Windows 部署中存在匹配前缀的无效名称，请修正该名称，或调整前缀以排除它。
 
