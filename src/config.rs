@@ -373,8 +373,8 @@ impl Config {
     /// `/properties/server.port/value`). A path may include a key from the
     /// input `properties` map before that key passes configuration-domain
     /// validation. Pointer segments escape `~` as `~0` and `/` as `~1`.
-    /// Unknown field names and unsafe nested segments may be omitted, so a path may
-    /// stop at the document root or a parent object. The `reason` is
+    /// Unknown field names and unsafe nested segments may be omitted, so a path
+    /// may stop at the document root or a parent object. The `reason` is
     /// classified by
     /// [`crate::ConfigWireRepresentationErrorKind`] as `MissingField`,
     /// `InvalidType`, `UnknownField`, or `InvalidValue`. The rejected value
@@ -424,13 +424,14 @@ impl Config {
     /// `/properties/server.port/value`. A path may include a key from the
     /// input `properties` map before that key passes configuration-domain
     /// validation. Pointer segments escape `~` as `~0` and `/` as `~1`.
-    /// Unknown field names and unsafe nested segments may be omitted, so a path may
-    /// stop at the document root or a parent object. The `reason` is
+    /// Unknown field names and unsafe nested segments may be omitted, so a path
+    /// may stop at the document root or a parent object. The `reason` is
     /// classified by
     /// [`crate::ConfigWireRepresentationErrorKind`] as `MissingField`,
     /// `InvalidType`, `UnknownField`, or `InvalidValue`. The rejected value
     /// and underlying Serde messages remain redacted. Values with a valid wire
-    /// shape that violate a configuration invariant produce [`ConfigWireDecodeError::InvalidConfig`].
+    /// shape that violate a configuration invariant produce
+    /// [`ConfigWireDecodeError::InvalidConfig`].
     /// [`ConfigWireDecodeError::Json`] reports an adapter deserialization
     /// failure and carries the line and column supplied by the adapter. These
     /// coordinates do not locate `Representation` failures.
