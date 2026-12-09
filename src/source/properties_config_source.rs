@@ -147,9 +147,11 @@ impl PropertiesConfigSource {
     /// result is returned if parsing, key validation, or a default source
     /// limit fails. Malformed or incomplete `\u` escapes are preserved
     /// verbatim; valid surrogate pairs decode to one Unicode scalar. A
-    /// non-canonical key parse error includes its 1-based physical line; a
-    /// continued assignment is attributed to its first physical line. This
-    /// line number is diagnostic text and is distinct from `source_index()`.
+    /// non-canonical key parse error reports its location through
+    /// [`crate::ConfigError::source_location`]. Physical line numbers start at
+    /// 1, and continuation lines belong to the assignment's first physical
+    /// line. The column is `None` because it is unknown. This location is
+    /// independent information from `source_index()`.
     ///
     /// Input UTF-8 bytes are admitted before parsing. Each parsed assignment
     /// is checked against node, assignment, and semantic-depth limits.
@@ -170,9 +172,11 @@ impl PropertiesConfigSource {
     /// is then checked against node, assignment, and semantic-depth limits.
     /// The returned pairs preserve input order; an error returns no partial
     /// result. Malformed or incomplete `\u` escapes are preserved verbatim.
-    /// A non-canonical key parse error includes its 1-based physical line;
-    /// continued assignments use their first physical line. This line number
-    /// is diagnostic text and is distinct from `source_index()`.
+    /// A non-canonical key parse error reports its location through
+    /// [`crate::ConfigError::source_location`]. Physical line numbers start at
+    /// 1, and continuation lines belong to the assignment's first physical
+    /// line. The column is `None` because it is unknown. This location is
+    /// independent information from `source_index()`.
     ///
     /// # Parameters
     ///
