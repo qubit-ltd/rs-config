@@ -371,10 +371,11 @@ impl Config {
     /// [`ConfigWireDecodeError::Representation`], which provides a `path` JSON
     /// Pointer to the offending field (for example,
     /// `/properties/server.port/value`) and a `reason` classified by
-    /// [`ConfigWireRepresentationErrorKind`] as `MissingField`, `InvalidType`,
-    /// `UnknownField`, or `InvalidValue`. This safe classification exposes
-    /// neither the rejected value nor a Serde message. Wire fields that satisfy
-    /// the shape but violate a configuration invariant produce
+    /// [`crate::ConfigWireRepresentationErrorKind`] as `MissingField`,
+    /// `InvalidType`, `UnknownField`, or `InvalidValue`. This safe
+    /// classification exposes neither the rejected value nor a Serde
+    /// message. Wire fields that satisfy the shape but violate a
+    /// configuration invariant produce
     /// [`ConfigWireDecodeError::InvalidConfig`].
     /// [`ConfigWireDecodeError::Json`] represents an adapter deserialization
     /// failure; its line and column can be zero for business decoding and do
@@ -415,11 +416,11 @@ impl Config {
     /// persisted wire shape produces [`ConfigWireDecodeError::Representation`]
     /// with a `path` JSON Pointer to the offending field, such as
     /// `/properties/server.port/value`, and a `reason` classified by
-    /// [`ConfigWireRepresentationErrorKind`] as `MissingField`, `InvalidType`,
-    /// `UnknownField`, or `InvalidValue`. This safe classification exposes
-    /// neither the rejected value nor a Serde message. Values with a valid wire
-    /// shape that violate a configuration invariant produce
-    /// [`ConfigWireDecodeError::InvalidConfig`].
+    /// [`crate::ConfigWireRepresentationErrorKind`] as `MissingField`,
+    /// `InvalidType`, `UnknownField`, or `InvalidValue`. This safe
+    /// classification exposes neither the rejected value nor a Serde
+    /// message. Values with a valid wire shape that violate a configuration
+    /// invariant produce [`ConfigWireDecodeError::InvalidConfig`].
     /// [`ConfigWireDecodeError::Json`] reports an adapter deserialization
     /// failure. Since business decoding validates a materialized JSON value,
     /// its line and column may be zero and are not source coordinates for
