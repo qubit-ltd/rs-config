@@ -105,12 +105,14 @@ impl Config {
     /// Returns [`crate::ConfigError`] if a matching environment key or value is
     /// not valid Unicode, or if a loaded key/value exceeds the default source
     /// byte, node, assignment, or depth limits, or if normalized names conflict
-    /// ([`crate::ConfigError::KeyConflict`]). Prefix removal or
-    /// double-underscore conversion that produces an empty key or a
-    /// malformed dotted key also
-    /// returns [`crate::ConfigError::KeyConflict`]. Other invalid normalized
-    /// keys return [`crate::ConfigError::SourceParseError`]. Matching
-    /// non-Unicode names return a redacted source parse error. This convenience
+    /// ([`crate::ConfigError::KeyConflict`]). The key is checked after prefix
+    /// removal, lowercasing, and double-underscore conversion; an empty result
+    /// or an empty dotted segment returns [`crate::ConfigError::KeyConflict`],
+    /// including a segment that was already empty before conversion. For
+    /// example, `Q_BAD..KEY` with prefix `Q_` becomes `bad..key` and returns
+    /// `KeyConflict`. Other keys that fail ordinary key validation return
+    /// [`crate::ConfigError::SourceParseError`]. Matching non-Unicode names
+    /// return a redacted source parse error. This convenience
     /// method always uses
     /// [`crate::source::SourceLimits::default`]. To customize limits, build an
     /// [`EnvConfigSource`] with [`EnvConfigSource::builder`] and
