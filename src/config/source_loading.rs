@@ -10,6 +10,7 @@
 use std::path::Path;
 
 use super::Config;
+use crate::ConfigResult;
 use crate::source::ConfigSource;
 use crate::source::EnvConfigOptions;
 use crate::source::EnvConfigSource;
@@ -20,7 +21,6 @@ use crate::source::PropertiesConfigSource;
 use crate::source::TomlConfigSource;
 #[cfg(feature = "yaml")]
 use crate::source::YamlConfigSource;
-use crate::ConfigResult;
 use crate::source::load_source;
 
 impl Config {
@@ -105,8 +105,9 @@ impl Config {
     /// Returns [`crate::ConfigError`] if a matching environment key or value is
     /// not valid Unicode, or if a loaded key/value exceeds the default source
     /// byte, node, assignment, or depth limits, or if normalized names conflict
-    /// ([`crate::ConfigError::KeyConflict`]). Prefix removal or double-underscore
-    /// conversion that produces an empty key or a malformed dotted key also
+    /// ([`crate::ConfigError::KeyConflict`]). Prefix removal or
+    /// double-underscore conversion that produces an empty key or a
+    /// malformed dotted key also
     /// returns [`crate::ConfigError::KeyConflict`]. Other invalid normalized
     /// keys return [`crate::ConfigError::SourceParseError`]. Matching
     /// non-Unicode names return a redacted source parse error. This convenience

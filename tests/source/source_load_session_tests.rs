@@ -156,10 +156,7 @@ impl ConfigSource for RecoveringAssignmentBudgetSource {
     }
 
     fn limits(&self) -> SourceLimits {
-        SourceLimits::builder()
-            .max_nodes(1)
-            .max_properties(0)
-            .build()
+        SourceLimits::builder().max_nodes(1).max_properties(0).build()
     }
 
     fn load_into(&self, context: &mut SourceLoadContext<'_>) -> ConfigResult<()> {
@@ -176,10 +173,7 @@ impl ConfigSource for RecoveringAssignmentBudgetSource {
             }
         ));
         assert_eq!(error.source_id(), Some("custom:recovering-assignment-budget"));
-        assert_eq!(
-            error.source_budget_id(),
-            Some("custom:recovering-assignment-budget")
-        );
+        assert_eq!(error.source_budget_id(), Some("custom:recovering-assignment-budget"));
 
         let error = context
             .consume_nodes(1)
@@ -194,10 +188,7 @@ impl ConfigSource for RecoveringAssignmentBudgetSource {
             }
         ));
         assert_eq!(error.source_id(), Some("custom:recovering-assignment-budget"));
-        assert_eq!(
-            error.source_budget_id(),
-            Some("custom:recovering-assignment-budget")
-        );
+        assert_eq!(error.source_budget_id(), Some("custom:recovering-assignment-budget"));
         Ok(())
     }
 }
@@ -378,9 +369,7 @@ fn test_assignment_budget_failure_preserves_other_dimensions_and_discards_write(
         .expect("the source should finish after handling both budget errors");
 
     assert!(
-        !config
-            .contains("legal.key")
-            .expect("legal key lookup should succeed"),
+        !config.contains("legal.key").expect("legal key lookup should succeed"),
         "the rejected assignment should not be partially written"
     );
 }
