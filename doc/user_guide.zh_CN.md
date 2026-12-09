@@ -8,7 +8,9 @@
 
 0.15 应用请将依赖更新为 `qubit-config = "^0.16"`。`^0.15` 不会解析到 0.16；跨 crate 传递公共配置类型时，必须确保只有一个兼容版本。使用 `cargo tree -d`、`cargo tree -i qubit-config@0.15` 和 `cargo tree -i qubit-config@0.16` 检查解析图。
 
-当前本地清单中，六个直接下游项目都声明 `qubit-config` `^0.16`，并用 `../rs-config` 引用 sibling project：`rs-ioc`（可选普通依赖）、`rs-http`（普通依赖）、`rs-web`（可选普通依赖）、`rs-websocket`（可选普通依赖）、`rs-mime`（普通依赖）和 `rs-magika`（开发依赖）。这反映本地源码状态，不代表 crates.io 发布状态。0.16 使用 `qubit-value` `^0.14` 与 `qubit-datatype` `^0.16`。源码联调时，`rs-config/Cargo.toml` 的相对路径 `../rs-value` 和 `rs-value/Cargo.toml` 的 `../rs-datatype` 都需要解析到并列项目。请配套使用兼容修订：已验证的 T1/T2 源码候选为 rs-config `125e9f13371e995f5bc79e32f21764f3b68ccbb8`、rs-value `8969c5d1f44597929ae1564ac29afeb2163ff447`、rs-datatype `d536eca31db43939bde8ce0ec3503fcb5daa237f`。这些本地路径不应写入面向 crates.io 用户的依赖示例。
+当前本地清单中，六个直接下游项目都声明 `qubit-config` `^0.16`，并用 `../rs-config` 引用 sibling project：`rs-ioc`（可选普通依赖）、`rs-http`（普通依赖）、`rs-web`（可选普通依赖）、`rs-websocket`（可选普通依赖）、`rs-mime`（普通依赖）和 `rs-magika`（开发依赖）。这反映本地源码状态，不代表 crates.io 发布状态。应用实际解析的版本必须兼容；`^0.15` 不会解析到 0.16，不同 crate 版本的类型也不能直接跨版本传递。
+
+源码开发时，让 `rs-config` 与 `rs-value` 并列放置，使 `rs-config/Cargo.toml` 能解析 `../rs-value`。`ReadPolicy` 使用的公共 `ConversionPolicy` 来自 registry 包 `qubit-datatype` `^0.16`，并关闭默认 feature、启用 `converter`。本地 `qubit-config` 仍使用源码路径，`qubit-datatype` 则使用 registry 依赖。此前将 `rs-config`、`rs-value`、`rs-datatype` 三个 sibling checkout 配套使用的组合（对应修订 `125e9f13371e995f5bc79e32f21764f3b68ccbb8`、`8969c5d1f44597929ae1564ac29afeb2163ff447`、`d536eca31db43939bde8ce0ec3503fcb5daa237f`）仅供历史参考，不应用于当前集成。
 
 时间支持的 feature 从 `chrono` 改为 `time`。开启 `qubit-config` 的 `time` feature，并将类型按下表替换：
 
@@ -245,10 +247,10 @@ qubit-config = { version = "^0.16" }
 ```toml
 [dependencies]
 qubit-config = { version = "0.16", path = "../rs-config" }
-qubit-datatype = { version = "0.16", path = "../rs-datatype", default-features = false, features = ["converter"] }
+qubit-datatype = { version = "^0.16", default-features = false, features = ["converter"] }
 ```
 
-诊断示例还会直接使用 `qubit-datatype`。请使这两个直接依赖的版本与 `qubit-config` 对齐，并声明应用代码使用的每个 crate：
+诊断示例还会直接使用 `qubit-datatype`。请使用与 `qubit-config` 兼容的 registry 版本，并声明应用代码使用的每个 crate：
 
 默认 feature 集为空。按需显式添加可选能力：
 
@@ -935,7 +937,18 @@ fn main() -> Result<(), qubit_config::ConfigError> {
 }
 ```
 
-`ReadPolicy` 组合控制字符串空白处理、布尔字面量、集合拆分、数值转换、Duration 转换和插值限制。应用可以使用 builder 方法选择更严格或不同的策略。传入完整的 `StringConversionPolicy` 或 `CollectionConversionPolicy` 时，该嵌套策略会原样替换；叶级 `blank_string_policy` 和 `empty_item_policy` setter 只修改各自对应的嵌套设置。底层转换选项类型由 `qubit-datatype` 提供；如果应用直接配置这些低层选项，也应直接依赖该 crate。
+`ReadPolicy` 组合控制字符串空白处理、布尔字面量、集合拆分、数值转换、Duration 转换和插值限制。公共类型 `ConversionPolicy` 来自 registry 包 `qubit-datatype`，可直接传给 builder：
+
+```rust
+use qubit_config::ReadPolicy;
+use qubit_datatype::ConversionPolicy;
+
+let read_policy = ReadPolicy::builder()
+    .conversion_policy(ConversionPolicy::default())
+    .build();
+```
+
+如果只需调整部分选项，也可以使用 builder 的细分方法。传入完整的 `StringConversionPolicy` 或 `CollectionConversionPolicy` 时，该嵌套策略会原样替换；叶级 `blank_string_policy` 和 `empty_item_policy` setter 只修改各自对应的嵌套设置。应用使用这些公共转换类型时，应直接声明上方所示的 registry 依赖。
 
 `ConversionOperationLimits::max_input_bytes` 限制进入一次转换操作的输入。使用
 `BlankStringPolicy::TreatAsMissing` 时，普通标量空白值可能在调用 `FromConfig` 前就被预检查为

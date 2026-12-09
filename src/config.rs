@@ -359,9 +359,29 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// Returns a shared budget, JSON, or configuration-invariant error.
-    /// Unlike ordinary [`Deserialize`], this API also admits the original JSON
-    /// slice against its raw-input limit.
+    /// Returns a [`ConfigWireDecodeError::Syntax`] when the JSON adapter
+    /// rejects the document syntax, [`ConfigWireDecodeError::Adapter`] when
+    /// the adapter cannot admit or read the input, or
+    /// [`ConfigWireDecodeError::Budget`] or
+    /// [`ConfigWireDecodeError::Quantity`] when shared JSON accounting fails.
+    /// Configuration-specific resource ceilings produce
+    /// [`ConfigWireDecodeError::LimitExceeded`] or
+    /// [`ConfigWireDecodeError::LimitQuantity`]. A decoded value that violates
+    /// the persisted wire shape produces
+    /// [`ConfigWireDecodeError::Representation`], which provides a `path` JSON
+    /// Pointer to the offending field (for example,
+    /// `/properties/server.port/value`) and a `reason` classified by
+    /// [`crate::ConfigWireRepresentationErrorKind`] as `MissingField`,
+    /// `InvalidType`, `UnknownField`, or `InvalidValue`. This safe
+    /// classification exposes neither the rejected value nor a Serde
+    /// message. Wire fields that satisfy the shape but violate a
+    /// configuration invariant produce
+    /// [`ConfigWireDecodeError::InvalidConfig`].
+    /// [`ConfigWireDecodeError::Json`] represents an adapter deserialization
+    /// failure; its line and column can be zero for business decoding and do
+    /// not locate a `Representation` error. Unlike ordinary [`Deserialize`],
+    /// this API also admits the original JSON slice against its raw-input
+    /// limit.
     pub fn decode_json_slice(input: &[u8]) -> Result<Self, ConfigWireDecodeError> {
         Self::decode_json_slice_with_limits(input, ConfigWireLimits::default())
     }
@@ -387,10 +407,24 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// Returns a shared budget error, a JSON error, or a configuration
-    /// invariant/limit error. Business decoding uses a materialized JSON value;
-    /// its Serde errors have line and column zero rather than source
-    /// coordinates.
+    /// Returns [`ConfigWireDecodeError::Syntax`] for rejected JSON syntax,
+    /// [`ConfigWireDecodeError::Adapter`] for an input-adapter failure, and
+    /// [`ConfigWireDecodeError::Budget`] or [`ConfigWireDecodeError::Quantity`]
+    /// for shared JSON accounting failures. Configuration-specific ceilings
+    /// produce [`ConfigWireDecodeError::LimitExceeded`] or
+    /// [`ConfigWireDecodeError::LimitQuantity`]. A value that violates the
+    /// persisted wire shape produces [`ConfigWireDecodeError::Representation`]
+    /// with a `path` JSON Pointer to the offending field, such as
+    /// `/properties/server.port/value`, and a `reason` classified by
+    /// [`crate::ConfigWireRepresentationErrorKind`] as `MissingField`,
+    /// `InvalidType`, `UnknownField`, or `InvalidValue`. This safe
+    /// classification exposes neither the rejected value nor a Serde
+    /// message. Values with a valid wire shape that violate a configuration
+    /// invariant produce [`ConfigWireDecodeError::InvalidConfig`].
+    /// [`ConfigWireDecodeError::Json`] reports an adapter deserialization
+    /// failure. Since business decoding validates a materialized JSON value,
+    /// its line and column may be zero and are not source coordinates for
+    /// `Representation` failures.
     pub fn decode_json_slice_with_limits(
         input: &[u8],
         limits: ConfigWireLimits,

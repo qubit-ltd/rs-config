@@ -275,13 +275,16 @@ Wire V1 保持不变。
 
 ## 测试
 
-生成的 `.infra/bootstrap.sh`、`update-infra.sh` 和
+生成的 `.infra/bootstrap.sh`、`.infra/bin/prepare-local-path-dependencies.sh`、`update-infra.sh` 和
 `.infra/bootstrap-source.json` 来自 `rs-infra-tools` 的
 `assets/project-bootstrap` 软件包。快照记录完整来源提交、软件包摘要、共享配置摘要、
 受管文件摘要和执行位。
-Cargo 本地路径清单 `.infra/ci/local-path-dependencies.tsv` 只列 Rust 项目依赖
-（`rs-datatype` 和 `rs-value`）；基础设施工具由 bootstrap 解析。共享路径依赖 helper
-`.infra/lib/prepare-local-path-dependencies.sh` 也来自该固定软件包。
+Cargo metadata 在 `Cargo.toml` 的
+`[workspace.metadata.rs-infra.path-dependencies."../rs-value"]` 中声明 `../rs-value`
+的仓库和 `dev-starfish` 分支。生成的 `.infra/bin/prepare-local-path-dependencies.sh`
+包装器经由 `.infra/bootstrap.sh`，调用所选 `rs-infra-tools` 源码中的共享 helper
+`.infra/lib/prepare-local-path-dependencies.sh`。Helper 扫描 Cargo 清单，并依据 workspace
+metadata 准备或校验 sibling checkout。
 
 普通基础设施命令无需来源覆盖变量。Bootstrap 会解析当前 `rs-infra-tools` `main` 提交，
 并使用其缓存 checkout 与 manager 二进制。Manager 还会解析各基础设施工具仓库当前的
@@ -291,14 +294,14 @@ Cargo 本地路径清单 `.infra/ci/local-path-dependencies.tsv` 只列 Rust 项
 ```bash
 RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools \
 RS_INFRA_TOOLS_BIN=/path/to/rs-infra-tools/target/release/rs-infra-tools \
-  ./.infra/bin/prepare-local-path-dependencies.sh --check-locked
+  ./.infra/bin/prepare-local-path-dependencies.sh
 ```
 
 需要固定 manager 时，对 `./.infra/bin/ci-check.sh` 和
 `./scripts/check-project-coverage.sh` 使用相同的两个变量。T2 覆盖率流水线夹具也可直接
-通过共享 helper 来源运行。固定 T1 验收实际使用了
+通过共享 helper 来源运行。历史 T1 验收记录使用了
 `rs-infra-tools` revision `d0eb06071356d921e7ceca1148779ab25467221e` 构建的 manager，
-以及同一 checkout 中的共享 helper。复验时应从登记工作副本构建并核验对应 manager；来源
+以及同一 checkout 中的共享 helper。该记录只描述此前运行，不能证明当前候选的结果。复验时应从登记工作副本构建并核验对应 manager；来源
 不明、过期或曾受替身编译器/包装器影响的可执行文件不能作为验收依据：
 
 ```bash
@@ -306,32 +309,33 @@ RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools \
   python3 -B scripts/coverage_pipeline_tests.py
 ```
 
-使用本地基础设施命令前，请先在仓库根目录准备固定版本的路径依赖：
+使用本地基础设施命令前，请先在仓库根目录按 manifest 配置准备路径依赖：
 
 ```bash
 ./.infra/bin/prepare-local-path-dependencies.sh
 ```
 
-该命令会补齐 `.infra/ci/local-path-dependencies.tsv` 中列出的路径依赖。已有 checkout
-只有在 `origin` 标识预期的 GitHub 仓库、`HEAD` 与 TSV 中固定 SHA 一致且工作区干净时才会被接受。
+该命令读取 `Cargo.toml` 中声明的 `../rs-value` 仓库和 `dev-starfish` 分支。按隔离布局，
+该相对路径指向 sibling `rs-value` checkout。目标不存在时，helper 会克隆配置的分支；已有
+checkout 则须来自预期 GitHub 仓库，且其提交属于 `origin/dev-starfish`，分支状态也须符合配置。
+这是按分支准备，不是固定 SHA 锁定；每次验收都应记录实际使用的 checkout 提交。
 
 <a id="local-path-checkout-recovery"></a>
 ### 本地依赖 checkout 不匹配时的恢复方法
 
-如果现有 Cargo 项目依赖 checkout 被占用、来源或 SHA 不符，或包含未提交改动，请先新建隔离的
-`rs-config` checkout，再按这个候选 checkout 的
-[`.infra/ci/local-path-dependencies.tsv`](.infra/ci/local-path-dependencies.tsv) 安排 Cargo 项目依赖。
-该 TSV 当前只包含 `rs-datatype` 和 `rs-value` 的相对路径、预期 GitHub 仓库身份和固定 SHA；基础设施工具由上文所述 bootstrap 解析。仓库 origin 可使用 HTTPS
+如果现有本地 checkout 被占用、来源不符或不符合配置分支，请先新建隔离的
+`rs-config` checkout，再在配置的 sibling 路径放置 `rs-value` checkout；也可以留空，
+由准备 helper 克隆配置分支。基础设施工具由上文所述 bootstrap 解析。仓库 origin 可使用 HTTPS
 （`https://github.com/qubit-ltd/<repository>.git`）、SCP SSH
 （`git@github.com:qubit-ltd/<repository>.git`）或 SSH URI
 （`ssh://git@github.com/qubit-ltd/<repository>.git`）。目录布局为：
 
 ```text
-<隔离根>/rust-common/{rs-config,rs-value,rs-datatype}
+<隔离根>/rust-common/{rs-config,rs-value}
 <隔离根>/rust-infra-tools（可选来源，用于固定验收）
 ```
 
-在这些相对位置放置 TSV 指定提交的干净 Cargo 依赖 checkout；也可以先留空缺位置，让准备脚本补齐。
+在这些相对位置放置 `rs-value` checkout；也可以先留空，让准备 helper 克隆配置分支。
 然后从隔离的 `rs-config` 根目录运行准备脚本，以及后续的 CI、覆盖率或对齐命令：
 
 ```bash
@@ -341,8 +345,8 @@ RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools \
 ./.infra/bin/align-ci.sh
 ```
 
-准备脚本会拒绝来源身份、SHA 不符或工作区不干净的已有 checkout，不会改动原开发副本。每次本地基础设施
-操作都应从隔离的 `rs-config` 根目录发起，这样脚本会使用该候选自身的 TSV 和相对路径。
+准备 helper 会按配置的仓库和分支校验已有 checkout。每次本地基础设施操作都应从隔离的
+`rs-config` 根目录发起，这样脚本会读取该候选的 Cargo metadata 和相对路径。
 
 ```bash
 # 使用默认 feature 集运行测试

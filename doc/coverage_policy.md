@@ -8,13 +8,17 @@ production, then applies its own file-level policy to `src/`.
 
 ## Enforcement
 
-The generated `.infra/bootstrap.sh`, `update-infra.sh`, and
-`.infra/bootstrap-source.json` come from the `assets/project-bootstrap`
+The generated `.infra/bootstrap.sh`, `.infra/bin/prepare-local-path-dependencies.sh`,
+`update-infra.sh`, and `.infra/bootstrap-source.json` come from the `assets/project-bootstrap`
 package in `rs-infra-tools`. The snapshot records the installed revision,
 package and shared-configuration digests, managed-file digests, and executable
-bits. The Cargo local-path list contains only the project crates `rs-datatype`
-and `rs-value`; bootstrap tooling resolves its own source. The shared helper
-`.infra/lib/prepare-local-path-dependencies.sh` comes from that same package.
+bits. Cargo metadata declares the `../rs-value` repository and `dev-starfish`
+branch in `[workspace.metadata.rs-infra.path-dependencies."../rs-value"]`.
+The generated `.infra/bin/prepare-local-path-dependencies.sh` wrapper delegates
+through `.infra/bootstrap.sh` to the shared
+`.infra/lib/prepare-local-path-dependencies.sh` helper in the selected
+`rs-infra-tools` source. That helper scans Cargo manifests and prepares or
+validates the sibling checkout from workspace metadata.
 Normal infrastructure commands resolve the current upstream `main` revision
 and use its cached manager. The manager also resolves each infrastructure
 tool repository's current `main`; complete fixed validation records and pins
@@ -26,8 +30,8 @@ RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools
 RS_INFRA_TOOLS_BIN=/path/to/rs-infra-tools/target/release/rs-infra-tools
 ```
 
-Pass both variables to `./.infra/bin/prepare-local-path-dependencies.sh
---check-locked`, `./.infra/bin/ci-check.sh`, or
+Pass both variables to `./.infra/bin/prepare-local-path-dependencies.sh`,
+`./.infra/bin/ci-check.sh`, or
 `./scripts/check-project-coverage.sh`. To run the T2 coverage-pipeline tests
 directly, select their helper source with:
 
@@ -35,20 +39,22 @@ directly, select their helper source with:
 RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools python3 -B scripts/coverage_pipeline_tests.py
 ```
 
-The fixed T1 acceptance run used a manager built from `rs-infra-tools` revision
+The historical T1 acceptance record used a manager built from `rs-infra-tools` revision
 `d0eb06071356d921e7ceca1148779ab25467221e` and the shared helper from that same
-checkout. Rebuild and verify managers from the registered worktree for the
+checkout. It describes that earlier run only and does not establish the current
+candidate's result. Rebuild and verify managers from the registered worktree for the
 source revision under review. Executables with unknown or stale origins, or
 ones previously affected by a substitute compiler or wrapper, are not
 validation evidence.
 
-Before using local coverage infrastructure, prepare the dependencies from the
-rs-config root as described in the README's
+Before using local coverage infrastructure, prepare the `../rs-value` sibling
+from the rs-config root as described in the README's
 [recovery steps for an existing local checkout](../README.md#recovering-from-an-existing-local-checkout).
-That candidate's `.infra/ci/local-path-dependencies.tsv` defines Cargo project
-dependency paths, expected GitHub repository identities, and fixed SHAs; its
-rows are `rs-datatype` and `rs-value`. Infrastructure tooling is resolved by
-bootstrap. Normal commands resolve upstream `main`; fixed runs use the explicit
+That candidate's `Cargo.toml` defines the expected repository and
+`dev-starfish` branch. The helper clones the branch when the sibling is missing
+and validates an existing checkout against the configured origin and remote
+branch. Record the actual commit used; this branch configuration does not pin
+a fixed SHA. Infrastructure tooling is resolved by bootstrap. Normal commands resolve upstream `main`; fixed runs use the explicit
 source and binary variables documented above. Run the normal coverage
 entrypoint below from that same rs-config root.
 

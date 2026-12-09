@@ -93,8 +93,14 @@ impl Config {
 
     /// Converts the selected property to `T`. Scalar targets use the first
     /// value; collection targets consume the collection according to their
-    /// [`FromConfig`] implementation. String-backed leaves are interpolated
-    /// before conversion.
+    /// [`FromConfig`] implementation. Before conversion, the reader checks
+    /// scalar string missingness using the interpolated text and active read
+    /// policy. The converter still receives the original [`Property`] and a
+    /// [`ConfigParseContext`](crate::conversion::ConfigParseContext); built-in
+    /// conversions interpolate only the string value or collection items they
+    /// read. Custom conversions can use the context's
+    /// [`substitute_string`](crate::conversion::ConfigParseContext::substitute_string)
+    /// method to expand text themselves.
     ///
     /// # Type Parameters
     ///
@@ -111,7 +117,10 @@ impl Config {
     /// # Errors
     ///
     /// Returns missing-value, interpolation, resource-limit, or conversion
-    /// errors with key context.
+    /// errors with key context. Scalar missingness is checked before
+    /// [`FromConfig`] runs; a custom implementation receives the original
+    /// property and parse context, while built-in conversions expand only the
+    /// string values they read.
     #[inline(always)]
     pub fn get_interpolated<T>(&self, name: impl AsRef<str>) -> ConfigResult<T>
     where
@@ -383,10 +392,14 @@ impl Config {
     /// `Some(value)` for the first successful conversion, or `None` when every
     /// candidate is absent, policy-missing, or defaultably missing during
     /// conversion. All keys are validated before lookup, then candidates are
-    /// checked and converted in priority order. A concrete empty collection is
-    /// present. Custom conversions receive the original `Property` and parse
-    /// context; built-in collections convert each element separately. For
-    /// scalar strings, blankness is checked on expanded text.
+    /// checked and converted in priority order. For each candidate, scalar
+    /// string missingness is checked on interpolated text before conversion.
+    /// Custom conversions receive the original [`Property`] and
+    /// [`ConfigParseContext`](crate::conversion::ConfigParseContext); built-in
+    /// conversions interpolate only the string value or collection items they
+    /// read. A concrete empty collection is present. Custom conversions can
+    /// use [`ConfigParseContext::substitute_string`](crate::conversion::ConfigParseContext::substitute_string)
+    /// to expand text.
     ///
     /// # Errors
     ///
@@ -695,12 +708,24 @@ impl Config {
     ///
     /// `Ok(Some(value))` for a configured value, `Ok(None)` when absent or
     /// effectively missing after interpolation or a defaultable conversion
-    /// `ValueMissing`, or `Err` on other failures.
+    /// `ValueMissing`, or `Err` on other failures. For a present property,
+    /// scalar string missingness is checked against interpolated text before
+    /// conversion. The converter receives the original [`Property`] and
+    /// [`ConfigParseContext`](crate::conversion::ConfigParseContext); built-in
+    /// conversions interpolate only the string value or collection items they
+    /// read. Custom conversions can call
+    /// [`ConfigParseContext::substitute_string`](crate::conversion::ConfigParseContext::substitute_string)
+    /// when they need expanded text.
     ///
     /// # Errors
     ///
     /// Returns interpolation, resource-limit, or conversion errors with key
-    /// context.
+    /// context. Scalar missingness is checked on interpolated text before
+    /// conversion. Custom [`FromConfig`] implementations receive the original
+    /// [`Property`] and parse context; built-in conversions expand only the
+    /// string values they read. See
+    /// [`ConfigParseContext::substitute_string`](crate::conversion::ConfigParseContext::substitute_string)
+    /// for custom interpolation.
     #[inline(always)]
     pub fn get_optional_interpolated<T>(&self, name: impl AsRef<str>) -> ConfigResult<Option<T>>
     where

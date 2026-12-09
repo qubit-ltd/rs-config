@@ -20,7 +20,7 @@ cargo tree -i qubit-config@0.16
 
 The current local manifests of the six direct downstream projects use `qubit-config` `^0.16` with a sibling path to `../rs-config`: `rs-ioc` (optional normal dependency), `rs-http` (normal dependency), `rs-web` (optional normal dependency), `rs-websocket` (optional normal dependency), `rs-mime` (normal dependency), and `rs-magika` (development dependency). This describes the checked local source manifests, not each project's published release status. Align an application with the versions it actually resolves; `^0.15` does not select 0.16, and types from two crate versions cannot cross their version boundary.
 
-When developing these crates together from source, keep the projects side by side so `rs-config/Cargo.toml` resolves `../rs-value` and `rs-value/Cargo.toml` resolves its sibling `../rs-datatype`. Use a mutually compatible set of revisions; the verified T1/T2 source candidate for this guide is `rs-config` `125e9f13371e995f5bc79e32f21764f3b68ccbb8`, `rs-value` `8969c5d1f44597929ae1564ac29afeb2163ff447`, and `rs-datatype` `d536eca31db43939bde8ce0ec3503fcb5daa237f`. These are source-workspace instructions; published dependency declarations use registry versions, not machine-specific paths.
+For source development, keep `rs-config` and `rs-value` side by side so `rs-config/Cargo.toml` resolves `../rs-value`. The public `ConversionPolicy` used with `ReadPolicy` comes from the registry package `qubit-datatype` `^0.16`, with default features disabled and the `converter` feature enabled. Keep `qubit-config` on its source path while using that registry dependency. The earlier three-sibling setup (`rs-config`, `rs-value`, and `rs-datatype` at revisions `125e9f13371e995f5bc79e32f21764f3b68ccbb8`, `8969c5d1f44597929ae1564ac29afeb2163ff447`, and `d536eca31db43939bde8ce0ec3503fcb5daa237f`) is historical; do not use it for this integration.
 
 ### Replace Chrono types with `time`
 
@@ -263,10 +263,10 @@ qubit-config = { version = "^0.16" }
 ```toml
 [dependencies]
 qubit-config = { version = "0.16", path = "../rs-config" }
-qubit-datatype = { version = "0.16", path = "../rs-datatype", default-features = false, features = ["converter"] }
+qubit-datatype = { version = "^0.16", default-features = false, features = ["converter"] }
 ```
 
-The diagnostics example also uses `qubit-datatype` directly. Keep both direct dependency versions aligned with `qubit-config` and declare every crate used by application code:
+The diagnostics example uses `qubit-datatype` directly. Keep its registry version compatible with `qubit-config` and declare every crate used by application code:
 
 The default feature set is empty. Add optional capabilities explicitly:
 
@@ -1076,7 +1076,18 @@ fn main() -> Result<(), qubit_config::ConfigError> {
 }
 ```
 
-`ReadPolicy` groups string blank handling, boolean literals, collection splitting, numeric conversion, duration conversion, and interpolation limits. Use its builder methods when the application needs a stricter or different policy. Passing a complete `StringConversionPolicy` or `CollectionConversionPolicy` installs that nested policy unchanged; the leaf-level `blank_string_policy` and `empty_item_policy` setters change only their respective nested setting. The conversion option types are supplied by `qubit-datatype`; applications that configure those lower-level options directly should depend on that crate as well.
+`ReadPolicy` groups string blank handling, boolean literals, collection splitting, numeric conversion, duration conversion, and interpolation limits. `ConversionPolicy` is a public type from the registry `qubit-datatype` package; pass it to the builder when an application needs a complete conversion policy:
+
+```rust
+use qubit_config::ReadPolicy;
+use qubit_datatype::ConversionPolicy;
+
+let read_policy = ReadPolicy::builder()
+    .conversion_policy(ConversionPolicy::default())
+    .build();
+```
+
+The builder also supports focused options. Passing a complete `StringConversionPolicy` or `CollectionConversionPolicy` installs that nested policy unchanged; the leaf-level `blank_string_policy` and `empty_item_policy` setters change only their respective nested setting. Applications using any of these public conversion types should declare the registry dependency shown above.
 
 `ConversionOperationLimits::max_input_bytes` limits input admitted to a
 conversion operation. With `BlankStringPolicy::TreatAsMissing`, an ordinary

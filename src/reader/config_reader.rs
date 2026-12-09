@@ -162,8 +162,13 @@ pub trait ConfigReader: internal::Sealed {
 
     /// Converts the selected property to `T`. Scalar targets use the first
     /// value; collection targets consume the collection according to their
-    /// [`FromConfig`] implementation. For string-backed values, interpolation
-    /// expands actual string leaves before conversion.
+    /// [`FromConfig`] implementation. Before conversion, the reader checks
+    /// scalar string missingness using interpolated text and the active read
+    /// policy. The converter receives the original [`Property`] and a
+    /// [`ConfigParseContext`](crate::conversion::ConfigParseContext). Built-in
+    /// conversions interpolate only the string value or collection items they
+    /// read; custom conversions can expand text with
+    /// [`ConfigParseContext::substitute_string`](crate::conversion::ConfigParseContext::substitute_string).
     ///
     /// String-backed values resolve `${...}` placeholders through this reader,
     /// then the root configuration, and, when enabled by
@@ -185,7 +190,8 @@ pub trait ConfigReader: internal::Sealed {
     /// # Errors
     ///
     /// Returns missing-value, interpolation, resource-limit, or conversion
-    /// errors with key context.
+    /// errors with key context. The scalar missingness check happens before
+    /// [`FromConfig`] runs and uses interpolated text.
     fn get_interpolated<T>(&self, name: impl AsRef<str>) -> ConfigResult<T>
     where
         T: FromConfig,
@@ -410,9 +416,15 @@ pub trait ConfigReader: internal::Sealed {
     ///
     /// `Ok(Some(value))` for a configured value, `Ok(None)` when absent or
     /// effectively missing after interpolation or a defaultable conversion
-    /// `ValueMissing`, or `Err` on other failures. For a
-    /// section, placeholders use the section first and the root configuration
-    /// as fallback.
+    /// `ValueMissing`, or `Err` on other failures. For a present property,
+    /// scalar string missingness is checked against interpolated text before
+    /// conversion. [`FromConfig`] receives the original [`Property`] and
+    /// [`ConfigParseContext`](crate::conversion::ConfigParseContext); built-in
+    /// conversions interpolate only the string value or collection items they
+    /// read. Custom conversions can use
+    /// [`ConfigParseContext::substitute_string`](crate::conversion::ConfigParseContext::substitute_string)
+    /// to expand text. For a section, placeholders use the section first and
+    /// the root configuration as fallback.
     ///
     /// # Errors
     ///
@@ -649,9 +661,14 @@ pub trait ConfigReader: internal::Sealed {
     /// when every candidate is absent, unset, policy-missing, or defaultably
     /// missing during conversion. All keys are validated before lookup, then
     /// candidates are checked and converted in priority order. A defaultable
-    /// `ValueMissing` from a custom conversion advances to the next key. Empty
-    /// collections remain present; other errors and non-defaultable
-    /// collection-item missing errors stop immediately.
+    /// `ValueMissing` from a custom conversion advances to the next key. For
+    /// each candidate, scalar string missingness is checked on interpolated
+    /// text before conversion. [`FromConfig`] receives the original
+    /// [`Property`] and parse context; built-in conversions interpolate only
+    /// the string value or collection items they read. Empty collections
+    /// remain present; other errors and non-defaultable collection-item
+    /// missing errors stop immediately. Custom conversions can expand text
+    /// with [`ConfigParseContext::substitute_string`](crate::conversion::ConfigParseContext::substitute_string).
     ///
     /// # Errors
     ///

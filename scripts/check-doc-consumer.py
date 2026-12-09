@@ -57,8 +57,7 @@ def expected_dependencies(root: Path = ROOT) -> dict[str, object]:
     return {
         "qubit-config": {"version": major_minor(package_version), "path": "../rs-config"},
         "qubit-datatype": {
-            "version": major_minor(datatype_version),
-            "path": "../rs-datatype",
+            "version": f"^{major_minor(datatype_version)}",
             "default-features": False,
             "features": ["converter"],
         },
@@ -180,8 +179,6 @@ def _manifest(dependencies: dict, root: Path) -> str:
     for name, value in dependencies.items():
         if isinstance(value, dict) and value.get("path") == "../rs-config":
             local_dependencies[name] = {**value, "path": str(project_root)}
-        elif isinstance(value, dict) and value.get("path") == "../rs-datatype":
-            local_dependencies[name] = {**value, "path": str(project_root.parent / "rs-datatype")}
         else:
             local_dependencies[name] = value
     lines.extend(f"{name} = {_toml_value(value)}" for name, value in local_dependencies.items())
@@ -240,8 +237,8 @@ def _fixture_dependency_matches(
         if key == "version" and isinstance(expected_value, str):
             if actual_value not in {expected_value, f"^{expected_value}"}:
                 return False
-        elif key == "path" and name in {"qubit-config", "qubit-datatype"}:
-            target = root if name == "qubit-config" else root.parent / "rs-datatype"
+        elif key == "path" and name == "qubit-config":
+            target = root
             if not isinstance(actual_value, str) or (fixture_dir / actual_value).resolve() != target.resolve():
                 return False
         elif actual_value != expected_value:
