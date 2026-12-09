@@ -1870,11 +1870,17 @@ fn test_config_wire_read_options_presence_matrix() {
         let value: Value = from_str(input).expect("test wire input should be valid JSON");
         if accepted {
             let config = from_value::<Config>(value).expect("accepted wire input should deserialize through Serde");
-            assert!(config.is_empty(), "accepted Serde input must decode as an empty config: {input}");
+            assert!(
+                config.is_empty(),
+                "accepted Serde input must decode as an empty config: {input}"
+            );
 
             let config = Config::decode_json_slice(input.as_bytes())
                 .expect("accepted wire input should decode through the bounded API");
-            assert!(config.is_empty(), "accepted bounded input must decode as an empty config: {input}");
+            assert!(
+                config.is_empty(),
+                "accepted bounded input must decode as an empty config: {input}"
+            );
         } else {
             let error = from_value::<Config>(value).expect_err("explicit V1 read_options must be rejected by Serde");
             assert!(
