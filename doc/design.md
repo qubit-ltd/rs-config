@@ -340,12 +340,23 @@ result still requires `DeserializeOwned`.
 Serde serialization emits a deterministic V1 JSON envelope with an explicit
 `version` field and lexically ordered property keys. Decoding accepts V1 and the
 legacy unversioned top-level representation, validates canonical map keys and
-embedded property names, and rejects unsupported versions. Runtime read policy
-is deliberately absent from the V1 persisted contract; legacy policy data is
-accepted but ignored.
-V1 rejects any explicit `read_options` field, including `null`; legacy
-unversioned input continues to accept and ignore it. Producers that construct a
-V1 envelope manually must omit that field.
+embedded property names, and rejects unsupported versions. An absent `version`
+selects the legacy unversioned path; an absent `properties` field means an empty
+configuration (so both `{}` and `{"version":1}` decode as empty configs).
+Runtime read policy is deliberately absent from the V1 persisted contract.
+Legacy `read_options` is accepted and ignored, while V1 rejects any explicit
+`read_options` field, including `null`; producers that construct a V1 envelope
+manually must omit it.
+
+Envelope `description` is optional and may be a string or `null`; the config
+description is restored when present. The precheck validates present envelope
+fields, including the version and description types, before typed decoding.
+Property entries have their own required fields: only when `properties` is
+present must every entry contain `name`, `value`, and `is_final`. Property
+`description` remains optional and may be a string or `null`. The
+`test_config_wire_read_options_presence_matrix` assertions cover the two minimal
+accepted envelopes, `{}` and `{"version":1}`; the legacy option cases are also
+accepted and ignored.
 
 `Config::encode_json_vec` and `Config::decode_json_slice` apply the default
 bounded wire profile. Their `*_with_limits` variants accept a custom
@@ -370,12 +381,18 @@ Bounded representation failures use
 `ConfigWireDecodeError::Representation { path, reason }`. Paths are JSON
 Pointers relative to the wire document, so `/properties/server.port/value`
 contains a single property name with a dot; this is distinct from dotted
-configuration paths. Missing and unknown envelope fields and invalid envelope
-types are identified by precheck. Other nested failures are safely classified
-as `InvalidValue`, without embedding input values or claiming original source
-coordinates. This changes the observable business-error category from
-`Json(Data)` to `Representation`; syntax, budget, and domain errors retain their
-separate handling.
+configuration paths. Unknown envelope fields and invalid types for present
+envelope fields are identified by precheck; required property fields are
+checked only for entries under a present `properties` object. A missing
+property `value` remains `Representation { reason: MissingField }` at
+`/properties/<property-name>/value`, as asserted by
+`test_config_wire_reports_missing_property_value`. Other nested failures are
+safely classified as `InvalidValue`, without embedding input values or claiming
+original source coordinates. Pointer segments escape `~` as `~0` and `/` as
+`~1`; paths stop before unsafe unknown segments, so diagnostics do not disclose
+arbitrary input keys or values. This changes the observable business-error
+category from `Json(Data)` to `Representation`; syntax, budget, and domain
+errors retain their separate handling.
 
 This persistence serialization is distinct from reading a business struct with
 `ConfigSerdeExt`. No inverse business-struct flattening serializer is introduced,

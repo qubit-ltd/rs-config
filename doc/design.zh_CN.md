@@ -225,10 +225,16 @@ JSON 整数字面量在有符号或无符号 128 位范围内精确保留。超�
 
 Serde 序列化会输出确定性的 V1 JSON 封装，其中包含显式 `version` 字段，配置键按
 字典序排列。解码同时接受 V1 和旧版无版本顶层表示，会校验规范映射键与配置项内部
-名称，并拒绝未知版本。运行时读取策略有意不进入 V1 持久化契约；旧表示中的策略数据
-可以读入，但不会应用。
-V1 拒绝任何显式 `read_options` 字段，包括 `null`；legacy 无版本表示仍接受并忽略该字段。
-手工构造 V1 封装的生产者应省略 `read_options`。
+名称，并拒绝未知版本。缺少 `version` 时走旧版无版本解码路径；缺少 `properties` 时表示空配置，
+因此 `{}` 与 `{"version":1}` 都会解码为空配置。运行时读取策略有意不进入 V1 持久化契约。
+旧版 `read_options` 会被接受并忽略；V1 拒绝任何显式 `read_options` 字段，包括 `null`。
+手工构造 V1 封装的生产者应省略该字段。
+
+封装 `description` 可省略，出现时可为字符串或 `null`，并会恢复为配置描述。预检会在类型化
+解码前校验已出现的封装字段，包括版本和描述的类型。配置项有独立的必需字段：仅当
+`properties` 存在时，其中每项才必须包含 `name`、`value` 和 `is_final`。配置项的 `description`
+仍可省略，出现时可为字符串或 `null`。`test_config_wire_read_options_presence_matrix` 断言覆盖
+两种最小可接受封装 `{}` 和 `{"version":1}`；旧版选项用例也会被接受并忽略。
 
 `Config::encode_json_vec` 和 `Config::decode_json_slice` 使用默认的有限 wire 配置；
 对应的 `*_with_limits` 变体接收自定义 `ConfigWireLimits`。普通 Serde
@@ -242,8 +248,12 @@ V1 拒绝任何显式 `read_options` 字段，包括 `null`；legacy 无版本�
 
 有界表示失败使用 `ConfigWireDecodeError::Representation { path, reason }`。路径是相对于
 wire 文档根的 JSON Pointer，因此 `/properties/server.port/value` 中的点属于单个 property
-名称；它与点分配置路径不同。预检会识别缺失/未知封装字段和封装字段类型错误，其他深层
-失败安全地归类为 `InvalidValue`，不包含输入值，也不声称保留原始源码坐标。业务错误的
+名称；它与点分配置路径不同。预检会识别未知封装字段和已出现封装字段的类型错误；仅当
+`properties` 对象存在时才检查其中配置项的必需字段。缺少配置项 `value` 仍归类为
+`Representation { reason: MissingField }`，路径为 `/properties/<property-name>/value`，与
+`test_config_wire_reports_missing_property_value` 的断言一致。其他深层失败安全地归类为
+`InvalidValue`，不包含输入值，也不声称保留原始源码坐标。Pointer 段中的 `~` 转义为 `~0`，`/`
+转义为 `~1`；遇到不安全的未知段时路径会在其前截断，因此诊断不会泄露任意输入键或值。业务错误的
 可观察分类从 `Json(Data)` 变为 `Representation`；语法、预算和领域限额错误仍分别处理。
 
 持久化序列化与 `ConfigSerdeExt` 读取业务结构体是不同能力。本次不增加业务结构体反向展平
