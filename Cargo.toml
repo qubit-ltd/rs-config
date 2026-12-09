@@ -40,6 +40,10 @@ debug = 0
 [workspace]
 exclude = ["fuzz"]
 
+[workspace.metadata.rs-infra.path-dependencies."../rs-value"]
+git = "https://github.com/qubit-ltd/rs-value.git"
+branch = "dev-starfish"
+
 [lib]
 name = "qubit_config"
 
@@ -76,10 +80,10 @@ dotenvy = { version = "^0.15", optional = true }
 
 qubit-utils = "^0.3"
 qubit-budget = { version = "^0.10", features = ["json"] }
-qubit-json = "^0.12"
-qubit-datatype = { version = "^0.16", path = "../rs-datatype", default-features = false, features = ["converter"] }
-qubit-redact = { version = "^0.10", default-features = false }
-qubit-value = { "version" = "^0.14", "path" = "../rs-value", "default-features" = false, "features" = ["converter", "json"] }
+qubit-json = "^0.13"
+qubit-datatype = { version = "^0.16", default-features = false, features = ["converter"] }
+qubit-redact = { version = "^0.11", default-features = false }
+qubit-value = { version = "^0.14", path = "../rs-value", "default-features" = false, "features" = ["converter", "json"] }
 
 [[example]]
 name = "config_time_migration"

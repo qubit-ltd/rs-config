@@ -7,11 +7,14 @@
 
 ## 强制规则
 
-生成的 `.infra/bootstrap.sh`、`update-infra.sh` 和
+生成的 `.infra/bootstrap.sh`、`.infra/bin/prepare-local-path-dependencies.sh`、`update-infra.sh` 和
 `.infra/bootstrap-source.json` 来自 `rs-infra-tools` 的 `assets/project-bootstrap`
-软件包。快照记录已安装提交、软件包和共享配置摘要、受管文件摘要及执行位。Cargo 本地路径
-清单只包含项目 crate `rs-datatype` 与 `rs-value`；bootstrap 工具自行解析来源。共享 helper
-`.infra/lib/prepare-local-path-dependencies.sh` 也来自该软件包。普通基础设施命令解析当前
+软件包。快照记录已安装提交、软件包和共享配置摘要、受管文件摘要及执行位。
+Cargo metadata 在 `[workspace.metadata.rs-infra.path-dependencies."../rs-value"]` 中声明
+`../rs-value` 的仓库和 `dev-starfish` 分支。生成的
+`.infra/bin/prepare-local-path-dependencies.sh` 包装器经由 `.infra/bootstrap.sh`，调用所选
+`rs-infra-tools` 源码中的共享 helper `.infra/lib/prepare-local-path-dependencies.sh`。Helper
+扫描 Cargo 清单，并依据 workspace metadata 准备或校验 sibling checkout。普通基础设施命令解析当前
 上游 `main` 提交并使用缓存 manager。Manager 还会解析各基础设施工具仓库当前的 `main`；
 完整固定验收须登记并固定实际使用的工具与 helper 源码提交。固定验收应成对注入来源根目录
 和对应可执行文件：
@@ -21,7 +24,7 @@ RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools
 RS_INFRA_TOOLS_BIN=/path/to/rs-infra-tools/target/release/rs-infra-tools
 ```
 
-将这两个变量传给 `./.infra/bin/prepare-local-path-dependencies.sh --check-locked`、
+将这两个变量传给 `./.infra/bin/prepare-local-path-dependencies.sh`、
 `./.infra/bin/ci-check.sh` 或 `./scripts/check-project-coverage.sh`。直接运行 T2
 覆盖率流水线测试时，通过以下变量选择 helper 来源：
 
@@ -29,14 +32,14 @@ RS_INFRA_TOOLS_BIN=/path/to/rs-infra-tools/target/release/rs-infra-tools
 RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools python3 -B scripts/coverage_pipeline_tests.py
 ```
 
-固定 T1 验收实际使用了由 `rs-infra-tools` revision
+历史 T1 验收记录使用了由 `rs-infra-tools` revision
 `d0eb06071356d921e7ceca1148779ab25467221e` 构建的 manager，以及同一 checkout 中的共享
-helper。复验时应从登记工作副本构建并核验对应 manager；来源不明、过期或曾受替身编译器/包装器
+helper。该记录只描述此前运行，不能证明当前候选的结果。复验时应从登记工作副本构建并核验对应 manager；来源不明、过期或曾受替身编译器/包装器
 影响的可执行文件不能作为验收依据。
 
 使用本地覆盖率基础设施前，请先在仓库根目录执行
-[`./.infra/bin/prepare-local-path-dependencies.sh`](../README.zh_CN.md#测试)，准备固定版本的路径依赖。
-候选 `.infra/ci/local-path-dependencies.tsv` 定义 Cargo 项目依赖的相对目录、预期 GitHub 仓库身份和固定 SHA，当前包含 `rs-datatype` 与 `rs-value`。基础设施工具由 bootstrap 解析：普通命令使用上游 `main`，固定运行使用上文记录的来源根目录和二进制变量。如果本地已有 Cargo 依赖 checkout 不符合要求，
+[`./.infra/bin/prepare-local-path-dependencies.sh`](../README.zh_CN.md#测试)，按 manifest 配置准备路径依赖。
+候选 `Cargo.toml` 定义 `../rs-value` 的预期仓库和 `dev-starfish` 分支。Sibling 缺失时 helper 会克隆该分支；已有 checkout 须符合配置的 origin 和远端分支。请记录实际使用的提交；分支配置不固定 SHA。基础设施工具由 bootstrap 解析：普通命令使用上游 `main`，固定运行使用上文记录的来源根目录和二进制变量。如果本地已有 Cargo 依赖 checkout 不符合要求，
 请按[本地依赖 checkout 不匹配时的恢复方法](../README.zh_CN.md#local-path-checkout-recovery)准备隔离布局；
 该步骤也说明相对目录布局及如何保留原开发副本。
 

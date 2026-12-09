@@ -304,15 +304,18 @@ add a reverse business-struct-to-configuration serializer. Wire V1 is unchanged.
 
 ## Testing
 
-The generated `.infra/bootstrap.sh`, `update-infra.sh`, and
-`.infra/bootstrap-source.json` come from the `assets/project-bootstrap`
+The generated `.infra/bootstrap.sh`, `.infra/bin/prepare-local-path-dependencies.sh`,
+`update-infra.sh`, and `.infra/bootstrap-source.json` come from the `assets/project-bootstrap`
 package in `rs-infra-tools`; the snapshot records its exact source revision,
 package digest, shared configuration digests, managed-file digests, and
-executable bits. The Cargo local-path list
-`.infra/ci/local-path-dependencies.tsv` contains only Rust project dependencies
-(`rs-datatype` and `rs-value`); infrastructure tools are resolved by the
-bootstrap. Its shared dependency helper is
-`.infra/lib/prepare-local-path-dependencies.sh` in that same pinned package.
+executable bits. Cargo metadata declares the `../rs-value` repository and
+`dev-starfish` branch in
+`[workspace.metadata.rs-infra.path-dependencies."../rs-value"]` in
+`Cargo.toml`. The generated `.infra/bin/prepare-local-path-dependencies.sh`
+wrapper delegates through `.infra/bootstrap.sh` to the shared
+`.infra/lib/prepare-local-path-dependencies.sh` helper in the selected
+`rs-infra-tools` source. The helper scans Cargo manifests and uses workspace
+metadata to prepare or validate the sibling checkout.
 
 Normal infrastructure commands need no source overrides. Bootstrap resolves
 the current `rs-infra-tools` `main` revision and uses its cached checkout and
@@ -325,14 +328,15 @@ executable together:
 ```bash
 RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools \
 RS_INFRA_TOOLS_BIN=/path/to/rs-infra-tools/target/release/rs-infra-tools \
-  ./.infra/bin/prepare-local-path-dependencies.sh --check-locked
+  ./.infra/bin/prepare-local-path-dependencies.sh
 ```
 
 Use the same two variables with `./.infra/bin/ci-check.sh` and
 `./scripts/check-project-coverage.sh` when they must use that fixed manager.
-The fixed T1 acceptance run exercised the manager built from
+The historical T1 acceptance record used the manager built from
 `rs-infra-tools` revision `d0eb06071356d921e7ceca1148779ab25467221e` and the
-shared helper from that same checkout. Use a manager built and verified from
+shared helper from that same checkout. It describes that earlier run only and
+does not establish the current candidate's result. Use a manager built and verified from
 the registered worktree for the source revision under review. Do not rely on
 executables with unknown or stale origins, or ones previously affected by a
 substitute compiler or wrapper. The T2 coverage-pipeline fixture can also be
@@ -345,32 +349,31 @@ RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools \
 
 ### Recovering from an existing local checkout
 
-The candidate rs-config checkout's
-[`.infra/ci/local-path-dependencies.tsv`](.infra/ci/local-path-dependencies.tsv)
-is the source of truth for Cargo project dependency paths, expected repository
-identities, and fixed SHAs (`rs-datatype` and `rs-value`). Infrastructure
-tooling is resolved by bootstrap as described above. An existing checkout is
-accepted only when its `origin` identifies the expected GitHub repository, its
-`HEAD` equals the pinned SHA, and its working tree is clean. GitHub origins may
-use HTTPS
+The candidate's `Cargo.toml` declares the `../rs-value` repository and
+`dev-starfish` branch. For the isolated layout, this path resolves to the
+sibling `rs-value` checkout. Infrastructure tooling is resolved by bootstrap
+as described above. For a missing checkout, the helper clones the configured
+branch. An existing checkout must have the expected GitHub origin and a commit
+contained in `origin/dev-starfish`, with branch consistency validated by the
+helper. This is branch-based preparation, not a fixed-SHA lock. Record the
+actual checkout commit used for each validation. GitHub origins may use HTTPS
 (`https://github.com/qubit-ltd/<repository>.git`), SCP SSH
 (`git@github.com:qubit-ltd/<repository>.git`), or SSH URI
 (`ssh://git@github.com/qubit-ltd/<repository>.git`) forms.
 
 If an existing local checkout does not meet those requirements, first create
-an isolated rs-config checkout. Place clean Cargo dependency checkouts at the
-exact pinned relative paths from that candidate's TSV, or let the prepare
-script fill missing positions. For this layout the positions are:
+an isolated rs-config checkout. Place a clean `rs-value` checkout at the
+configured sibling path, or leave it missing for the prepare helper to clone
+the configured branch. For this layout the positions are:
 
 ```text
-<isolation-root>/rust-common/{rs-config,rs-value,rs-datatype}
+<isolation-root>/rust-common/{rs-config,rs-value}
 <isolation-root>/rust-infra-tools (optional source for fixed validation)
 ```
 
-The prepare script rejects an existing checkout with the wrong origin, SHA, or
-a dirty working tree. This keeps the original working copy intact. From the isolated
-rs-config root, prepare dependencies and run later CI, coverage, and alignment
-commands:
+The prepare helper validates an existing checkout against the configured
+branch and repository. From the isolated rs-config root, prepare the dependency
+and run later CI, coverage, and alignment commands:
 
 ```bash
 # Set this to the directory containing rust-common/ and rust-infra/.
