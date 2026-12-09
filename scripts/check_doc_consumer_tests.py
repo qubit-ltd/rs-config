@@ -7,7 +7,6 @@ from __future__ import annotations
 import importlib.machinery
 import importlib.util
 from pathlib import Path
-import shutil
 import sys
 import tempfile
 import tomllib
@@ -27,7 +26,7 @@ VALID_TOML = '''<!-- consumer-dependencies: diagnostics -->
 ```toml
 [dependencies]
 qubit-config = { version = "0.16", path = "../rs-config" }
-qubit-datatype = { version = "0.16", path = "../rs-datatype", default-features = false, features = ["converter"] }
+qubit-datatype = { version = "^0.16", default-features = false, features = ["converter"] }
 ```
 '''
 VALID_RUST = '''use qubit_config::{Config, ConfigError, ConfigErrorKind};
@@ -99,7 +98,7 @@ class DependencyBlockTests(unittest.TestCase):
                 {"doc/user_guide.md": malformed, "doc/user_guide.zh_CN.md": VALID_TOML}
             )
         )
-        missing = VALID_TOML.replace('qubit-datatype = { version = "0.16", path = "../rs-datatype", default-features = false, features = ["converter"] }\n', '')
+        missing = VALID_TOML.replace('qubit-datatype = { version = "^0.16", default-features = false, features = ["converter"] }\n', '')
         self.assertTrue(
             CHECKER.validate_documents(
                 {"doc/user_guide.md": missing, "doc/user_guide.zh_CN.md": missing}
@@ -121,7 +120,7 @@ class DependencyBlockTests(unittest.TestCase):
             ("qubit-config", VALID_TOML.replace('version = "0.16"', 'version = "0.14"', 1)),
             (
                 "qubit-datatype",
-                VALID_TOML.replace('version = "0.16", path = "../rs-datatype", default-features', 'version = "0.14", path = "../rs-datatype", default-features'),
+                VALID_TOML.replace('qubit-datatype = { version = "^0.16"', 'qubit-datatype = { version = "^0.14"'),
             ),
         ):
             with self.subTest(dependency=name):
@@ -133,6 +132,16 @@ class DependencyBlockTests(unittest.TestCase):
     def test_bilingual_dependency_mismatch_fails(self) -> None:
         changed = VALID_TOML.replace('version = "0.16"', 'version = "0.14"', 1)
         self.assertTrue(CHECKER.validate_documents({"doc/user_guide.md": VALID_TOML, "doc/user_guide.zh_CN.md": changed}))
+
+    def test_datatype_sibling_path_is_rejected(self) -> None:
+        invalid = VALID_TOML.replace(
+            'qubit-datatype = { version = "^0.16",',
+            'qubit-datatype = { version = "^0.16", path = "../rs-datatype",',
+        )
+        errors = CHECKER.validate_documents(
+            {"doc/user_guide.md": invalid, "doc/user_guide.zh_CN.md": invalid}
+        )
+        self.assertTrue(any("qubit-datatype" in error and "expected" in error for error in errors))
 
     def test_expected_versions_follow_manifest(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -147,8 +156,7 @@ class DependencyBlockTests(unittest.TestCase):
                 {
                     "qubit-config": {"version": "0.16", "path": "../rs-config"},
                     "qubit-datatype": {
-                        "version": "0.16",
-                        "path": "../rs-datatype",
+                        "version": "^0.16",
                         "default-features": False,
                         "features": ["converter"],
                     },
@@ -176,36 +184,15 @@ class TemporaryConsumerTests(unittest.TestCase):
         (fixture.parent / "src/main.rs").write_text("fn main() {}\n", encoding="utf-8")
         return root
 
-    def test_generated_manifest_keeps_the_logical_datatype_sibling_path(self) -> None:
+    def test_generated_manifest_keeps_datatype_on_the_registry(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory)
-            source = base / "fixed-rs-datatype"
-            source.mkdir()
-            (source / "Cargo.toml").write_text('[package]\nname = "qubit-datatype"\n', encoding="utf-8")
-            generated_paths = []
-            for layout, use_symlink in (("physical", False), ("symlink", True)):
-                parent = base / layout
-                root = parent / "rs-config"
-                root.mkdir(parents=True)
-                sibling = parent / "rs-datatype"
-                if use_symlink:
-                    sibling.symlink_to(source, target_is_directory=True)
-                else:
-                    shutil.copytree(source, sibling)
-
-                manifest = tomllib.loads(
-                    CHECKER._manifest(CHECKER.expected_dependencies(), root)
-                )
-                path = manifest["dependencies"]["qubit-datatype"]["path"]
-                self.assertEqual(path, str(root.resolve().parent / "rs-datatype"))
-                if use_symlink:
-                    self.assertTrue(Path(path).is_symlink())
-                    self.assertNotEqual(path, str(Path(path).resolve()))
-                else:
-                    self.assertTrue(Path(path).is_dir())
-                self.assertEqual(Path(path).resolve(), source.resolve() if use_symlink else sibling.resolve())
-                generated_paths.append(path)
-            self.assertNotEqual(generated_paths[0], generated_paths[1])
+            root = Path(directory) / "rs-config"
+            root.mkdir()
+            manifest = tomllib.loads(CHECKER._manifest(CHECKER.expected_dependencies(), root))
+            self.assertEqual(
+                manifest["dependencies"]["qubit-datatype"],
+                {"version": "^0.16", "default-features": False, "features": ["converter"]},
+            )
 
     def test_consumers_resolve_the_local_crate_in_temporary_projects(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -230,8 +217,7 @@ class TemporaryConsumerTests(unittest.TestCase):
                         {
                             "qubit-config": {"version": "0.16", "path": str(root.resolve())},
                             "qubit-datatype": {
-                                "version": "0.16",
-                                "path": str((root.parent / "rs-datatype").resolve()),
+                                "version": "^0.16",
                                 "default-features": False,
                                 "features": ["converter"],
                             },
@@ -260,6 +246,24 @@ class TemporaryConsumerTests(unittest.TestCase):
             with patch.object(CHECKER, "ROOT", root), patch.object(CHECKER.subprocess, "run") as run:
                 errors = CHECKER.compile_document_consumers({"doc/user_guide.md": VALID_DOC, "doc/user_guide.zh_CN.md": VALID_DOC})
             self.assertTrue(any("fixture" in error.lower() and "qubit-config" in error for error in errors))
+            run.assert_not_called()
+
+    def test_fixture_rejects_datatype_sibling_path_before_cargo(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = self._root_with_fixture(directory)
+            manifest = root / FIXTURE_MANIFEST
+            manifest.write_text(
+                manifest.read_text().replace(
+                    'version = "^0.16", default-features',
+                    'version = "^0.16", path = "../../../../rs-datatype", default-features',
+                ),
+                encoding="utf-8",
+            )
+            with patch.object(CHECKER, "ROOT", root), patch.object(CHECKER.subprocess, "run") as run:
+                errors = CHECKER.compile_document_consumers(
+                    {"doc/user_guide.md": VALID_DOC, "doc/user_guide.zh_CN.md": VALID_DOC}
+                )
+            self.assertTrue(any("qubit-datatype" in error and "fixture" in error for error in errors))
             run.assert_not_called()
 
     def test_doc_consumer_inherits_cargo_target_dir(self) -> None:

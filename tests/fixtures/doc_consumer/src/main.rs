@@ -6,4 +6,12 @@
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
 
-fn main() {}
+use qubit_config::ReadPolicy;
+use qubit_datatype::ConversionPolicy;
+
+fn main() {
+    let read_policy = ReadPolicy::builder()
+        .conversion_policy(ConversionPolicy::default())
+        .build();
+    let _ = read_policy;
+}
