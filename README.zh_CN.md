@@ -298,15 +298,19 @@ RS_INFRA_TOOLS_BIN=/path/to/rs-infra-tools/target/release/rs-infra-tools \
 ```
 
 需要固定 manager 时，对 `./.infra/bin/ci-check.sh` 和
-`./scripts/check-project-coverage.sh` 使用相同的两个变量。T2 覆盖率流水线夹具也可直接
-通过共享 helper 来源运行。历史 T1 验收记录使用了
+`./scripts/check-project-coverage.sh` 使用相同的两个变量。历史 T1 验收记录使用了
 `rs-infra-tools` revision `d0eb06071356d921e7ceca1148779ab25467221e` 构建的 manager，
 以及同一 checkout 中的共享 helper。该记录只描述此前运行，不能证明当前候选的结果。复验时应从登记工作副本构建并核验对应 manager；来源
-不明、过期或曾受替身编译器/包装器影响的可执行文件不能作为验收依据：
+不明、过期或曾受替身编译器/包装器影响的可执行文件不能作为验收依据。
+
+可以在仓库根目录运行工作流中的消费者检查：
 
 ```bash
-RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools \
-  python3 -B scripts/coverage_pipeline_tests.py
+cargo test --locked --manifest-path tests/fixtures/standard_json/Cargo.toml
+cargo test --locked --manifest-path tests/fixtures/arbitrary_precision/Cargo.toml
+cargo run --locked --manifest-path tests/fixtures/doc_consumer/Cargo.toml
+cargo run --locked --features time --example config_time_migration
+python3 -B scripts/check-package-resources.py
 ```
 
 使用本地基础设施命令前，请先在仓库根目录按 manifest 配置准备路径依赖：

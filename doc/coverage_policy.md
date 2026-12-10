@@ -32,12 +32,7 @@ RS_INFRA_TOOLS_BIN=/path/to/rs-infra-tools/target/release/rs-infra-tools
 
 Pass both variables to `./.infra/bin/prepare-local-path-dependencies.sh`,
 `./.infra/bin/ci-check.sh`, or
-`./scripts/check-project-coverage.sh`. To run the T2 coverage-pipeline tests
-directly, select their helper source with:
-
-```text
-RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools python3 -B scripts/coverage_pipeline_tests.py
-```
+`./scripts/check-project-coverage.sh`.
 
 The historical T1 acceptance record used a manager built from `rs-infra-tools` revision
 `d0eb06071356d921e7ceca1148779ab25467221e` and the shared helper from that same
@@ -65,20 +60,18 @@ Run the complete local coverage flow with:
 ```
 
 The script runs `.infra/bin/coverage.sh` with incremental compilation enabled,
-matching CI, to generate `coverage.json` at the repository root, then invokes:
-
-```text
-python3 -B scripts/check-coverage-files.py coverage.json --config .infra/coverage/coverage.json
-```
+matching CI. It generates the usual reports, including `coverage.json` at the
+repository root, and requests a private copy of the raw JSON report for this
+invocation. Once collection succeeds, it passes that copy directly to
+`scripts/check-coverage-files.py` with `.infra/coverage/coverage.json`.
 
 The checker also reads `scripts/coverage-metric-overrides.json` by default. Pass
-`--metric-overrides PATH` to select another project sidecar. Unit and pipeline
-fixtures provide their own sidecar explicitly through the checker default path.
+`--metric-overrides PATH` to select another project sidecar. Checker tests can supply their own sidecar.
 
 Coverage runs for the same project root share the parent lock at
-`target/infra/coverage-run.lock`. Nested collection from the same CI run uses a
-child slot under that parent's `transaction.*` directory; sibling nested runs
-are rejected until the active child finishes, then may be retried. Before
+`target/infra/coverage-run.lock`. When the shared collector supports nested collection, it uses a child slot
+under that parent's `transaction.*` directory. Sibling nested runs are rejected
+until the active child finishes. Before
 collection, the parent and child logic back up an existing root `coverage.json`
 regular file or symbolic link to the same filesystem; an ordinary directory is
 not backed up. The `backup-path` marker names the planned backup location, not

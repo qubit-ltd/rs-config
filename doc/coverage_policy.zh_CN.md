@@ -25,12 +25,7 @@ RS_INFRA_TOOLS_BIN=/path/to/rs-infra-tools/target/release/rs-infra-tools
 ```
 
 将这两个变量传给 `./.infra/bin/prepare-local-path-dependencies.sh`、
-`./.infra/bin/ci-check.sh` 或 `./scripts/check-project-coverage.sh`。直接运行 T2
-覆盖率流水线测试时，通过以下变量选择 helper 来源：
-
-```text
-RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools python3 -B scripts/coverage_pipeline_tests.py
-```
+`./.infra/bin/ci-check.sh` 或 `./scripts/check-project-coverage.sh`。
 
 历史 T1 验收记录使用了由 `rs-infra-tools` revision
 `d0eb06071356d921e7ceca1148779ab25467221e` 构建的 manager，以及同一 checkout 中的共享
@@ -49,18 +44,14 @@ helper。该记录只描述此前运行，不能证明当前候选的结果。�
 ./scripts/check-project-coverage.sh
 ```
 
-脚本先运行 `.infra/bin/coverage.sh`，与 CI 一样启用增量编译，在仓库根目录生成
-报告 `coverage.json`，再调用：
-
-```text
-python3 -B scripts/check-coverage-files.py coverage.json --config .infra/coverage/coverage.json
-```
+脚本先运行 `.infra/bin/coverage.sh`，与 CI 一样启用增量编译。收集器生成仓库根目录的
+`coverage.json` 等常规报告，同时将本次原始 JSON 报告写入独立临时文件。收集成功后，
+脚本直接用 `.infra/coverage/coverage.json` 和 `scripts/check-coverage-files.py` 检查该临时报告。
 
 检查器还会默认读取 `scripts/coverage-metric-overrides.json`。可用
-`--metric-overrides PATH` 指定其他项目 sidecar。单元测试和 pipeline fixture
-通过检查器默认路径提供各自隔离的 sidecar。
+`--metric-overrides PATH` 指定其他项目 sidecar。检查器的测试可以提供单独的 sidecar。
 
-同一项目根目录的覆盖率运行共用父锁 `target/infra/coverage-run.lock`。同一 CI 运行中的嵌套收集使用父锁下 `transaction.*` 目录中的子槽；已有子运行时，兄弟运行会被拒绝，待活动子运行结束后可重试。收集前，父、子逻辑仅会将根目录已有的普通文件或符号链接 `coverage.json` 移入同一文件系统上的备份；普通目录不会备份。`backup-path` 标记表示预定的备份位置，不证明移动已完成：脚本先写标记，再移动报告目录项；若两步之间中断，标记可能存在而备份目录项尚不存在。父锁用 `coverage-run.lock/pid` 记录所有者，用 `transaction.*/parent-pid` 标记当前事务，并在 `coverage-run.lock/backup-path` 记录预定备份位置。嵌套收集有独立的 `transaction.*/child-run.lock/pid`；存在普通文件或符号链接时，其预定位置记录在 `transaction.*/child-run.lock/backup-path`。诊断会指出适用的父锁或子锁、事务/子槽和备份路径；子进程中断诊断还会指出自身备份以及父锁中的 `backup-path` 标记。
+同一项目根目录的覆盖率运行共用父锁 `target/infra/coverage-run.lock`。共享收集器支持嵌套收集时，使用父锁下 `transaction.*` 目录中的子槽；已有子运行时，兄弟运行会被拒绝，待活动子运行结束后可重试。收集前，父、子逻辑仅会将根目录已有的普通文件或符号链接 `coverage.json` 移入同一文件系统上的备份；普通目录不会备份。`backup-path` 标记表示预定的备份位置，不证明移动已完成：脚本先写标记，再移动报告目录项；若两步之间中断，标记可能存在而备份目录项尚不存在。父锁用 `coverage-run.lock/pid` 记录所有者，用 `transaction.*/parent-pid` 标记当前事务，并在 `coverage-run.lock/backup-path` 记录预定备份位置。嵌套收集有独立的 `transaction.*/child-run.lock/pid`；存在普通文件或符号链接时，其预定位置记录在 `transaction.*/child-run.lock/backup-path`。诊断会指出适用的父锁或子锁、事务/子槽和备份路径；子进程中断诊断还会指出自身备份以及父锁中的 `backup-path` 标记。
 
 普通自动收尾根据根目录 `coverage.json` 目录项决定备份处理：根目录项不存在时恢复备份；任何根目录项存在时丢弃备份。因此，普通失败收集即使在根目录留下未通过覆盖率门禁的诊断输出，也会保留该输出并删除备份。若运行被中断，应保留带标记的父子锁，并在恢复前停止父进程及所有可能写报告的子进程。先保存诊断输出、适用的每个 `backup-path` 标记内容，以及可能需要移走的根目录项，再改变任何目录项。父标记指向父运行开始前的报告；子标记指向嵌套收集前的输入，应按回滚范围选择对应标记，并检查真实备份目录项（包括普通文件或符号链接）。引导脚本仅备份根报告路径上的普通文件或符号链接；若原根路径是普通目录，则不会创建备份，也不应期待对应标记或备份。相对或悬空符号链接移入备份目录后可能无法解析；恢复时应移动链接目录项本身并保留原链接文字。
 

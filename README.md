@@ -339,12 +339,16 @@ shared helper from that same checkout. It describes that earlier run only and
 does not establish the current candidate's result. Use a manager built and verified from
 the registered worktree for the source revision under review. Do not rely on
 executables with unknown or stale origins, or ones previously affected by a
-substitute compiler or wrapper. The T2 coverage-pipeline fixture can also be
-run directly with its shared helper source selected explicitly:
+substitute compiler or wrapper.
+
+The workflow's consumer checks can also be run from the repository root:
 
 ```bash
-RS_INFRA_SHARED_ROOT=/path/to/rs-infra-tools \
-  python3 -B scripts/coverage_pipeline_tests.py
+cargo test --locked --manifest-path tests/fixtures/standard_json/Cargo.toml
+cargo test --locked --manifest-path tests/fixtures/arbitrary_precision/Cargo.toml
+cargo run --locked --manifest-path tests/fixtures/doc_consumer/Cargo.toml
+cargo run --locked --features time --example config_time_migration
+python3 -B scripts/check-package-resources.py
 ```
 
 ### Recovering from an existing local checkout

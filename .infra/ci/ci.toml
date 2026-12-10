@@ -1,3 +1,5 @@
+# The shared workflow explicitly selects project-hook. The default entrypoint
+# does not exist in this repository, so the task has no commands.
 tasks = ["style", "clippy", "coverage-cfg-clippy", "verify", "strict-doc", "readme", "release-build", "feature-matrix", "fuzz", "project-hook", "coverage", "audit"]
 
 [local]
@@ -8,4 +10,3 @@ fuzz_max_len = 4096
 coverage_cfg_clippy = false
 audit_cached_fallback = true
 matrix = ".infra/ci/cargo-matrix.json"
-hook = ".infra/bin/project-ci-check.sh"
