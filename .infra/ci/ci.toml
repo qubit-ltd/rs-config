@@ -1,6 +1,4 @@
-# The shared workflow explicitly selects project-hook. The default entrypoint
-# does not exist in this repository, so the task has no commands.
-tasks = ["style", "clippy", "coverage-cfg-clippy", "verify", "strict-doc", "readme", "release-build", "feature-matrix", "fuzz", "project-hook", "coverage", "audit"]
+tasks = ["style", "clippy", "coverage-cfg-clippy", "verify", "strict-doc", "readme", "release-build", "feature-matrix", "fuzz", "coverage", "audit"]
 
 [local]
 verify_package = false

@@ -120,6 +120,26 @@
       "features": [
         "full"
       ]
+    },
+    {
+      "name": "standard-json-number-semantics",
+      "commands": [
+        "test"
+      ],
+      "manifestPath": "tests/fixtures/standard_json/Cargo.toml",
+      "testTargets": [
+        "json_number_tests"
+      ]
+    },
+    {
+      "name": "arbitrary-precision-json-number-semantics",
+      "commands": [
+        "test"
+      ],
+      "manifestPath": "tests/fixtures/arbitrary_precision/Cargo.toml",
+      "testTargets": [
+        "json_number_tests"
+      ]
     }
   ]
 }
