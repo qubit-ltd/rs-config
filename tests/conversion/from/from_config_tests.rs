@@ -28,6 +28,7 @@ use qubit_datatype::ConversionOperationLimits;
 use qubit_datatype::DataType;
 use qubit_datatype::InvalidValueReason;
 use qubit_datatype::NumericConversionPolicy;
+use qubit_value::ValueRef;
 #[cfg(feature = "time")]
 use time::Date;
 #[cfg(feature = "time")]
@@ -42,16 +43,24 @@ use time::UtcDateTime;
 #[derive(Debug, PartialEq)]
 /// Custom conversion fixture that observes interpolation state in its parse
 /// context.
-struct ContextAware(String);
+struct ContextAware(String, String);
 
 impl FromConfig for ContextAware {
-    fn from_config(_property: &Property, ctx: &ConfigParseContext<'_>) -> ConfigResult<Self> {
-        let value = if ctx.interpolates() {
-            ctx.substitute_string("${base}")?
+    fn from_config(property: &Property, ctx: &ConfigParseContext<'_>) -> ConfigResult<Self> {
+        let raw = property
+            .value()
+            .as_scalar()
+            .and_then(|value| match value.view() {
+                ValueRef::String(text) => Some(text.to_owned()),
+                _ => None,
+            })
+            .ok_or_else(|| ConfigError::PropertyHasNoValue(ctx.key().to_owned()))?;
+        let parsed = if ctx.interpolates() {
+            ctx.substitute_string(&raw)?
         } else {
-            "${base}".to_string()
+            raw.clone()
         };
-        Ok(Self(value))
+        Ok(Self(raw, parsed))
     }
 }
 
@@ -59,16 +68,26 @@ impl FromConfig for ContextAware {
 fn test_external_from_config_can_observe_interpolation_context() {
     let mut config = Config::new();
     config.set("base", "resolved").expect("set base");
-    config.set("value", "ignored").expect("set value");
+    config.set("value", "${base}").expect("set value");
+    config.set("service.value", "${base}").expect("set section value");
+    let section = config.section("service").unwrap();
 
-    assert_eq!(config.get::<ContextAware>("value").unwrap().0, "${base}");
-    assert_eq!(config.get_interpolated::<ContextAware>("value").unwrap().0, "resolved");
+    let ordinary = config.get::<ContextAware>("value").unwrap();
+    assert_eq!(ordinary.0, "${base}");
+    assert_eq!(ordinary.1, "${base}");
+    assert_eq!(config.get_interpolated::<ContextAware>("value").unwrap().0, "${base}");
+    assert_eq!(config.get_interpolated::<ContextAware>("value").unwrap().1, "resolved");
+    let ordinary = section.get::<ContextAware>("value").unwrap();
+    assert_eq!(ordinary.0, "${base}");
+    assert_eq!(ordinary.1, "${base}");
+    assert_eq!(section.get_interpolated::<ContextAware>("value").unwrap().0, "${base}");
+    assert_eq!(section.get_interpolated::<ContextAware>("value").unwrap().1, "resolved");
 }
 
 #[test]
 fn test_external_from_config_preserves_substitution_errors() {
     let mut config = Config::new();
-    config.set("value", "ignored").expect("set value");
+    config.set("value", "${base}").expect("set value");
     config.set("base", "${base}").expect("set cyclic base");
 
     let error = config
