@@ -567,9 +567,9 @@ mod test_keys {
 
         let keys = config.keys();
         assert_eq!(keys.len(), 3);
-        assert!(keys.contains(&"key1".to_string()));
-        assert!(keys.contains(&"key2".to_string()));
-        assert!(keys.contains(&"key3".to_string()));
+        assert!(keys.iter().any(|key| key == "key1"));
+        assert!(keys.iter().any(|key| key == "key2"));
+        assert!(keys.iter().any(|key| key == "key3"));
     }
 }
 

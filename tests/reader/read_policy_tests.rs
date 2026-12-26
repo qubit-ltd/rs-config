@@ -603,14 +603,16 @@ fn test_read_policy_serde_boolean_literals_and_errors() {
             .conversion_policy()
             .boolean()
             .true_literals()
-            .contains(&"enabled".to_string())
+            .iter()
+            .any(|value| value == "enabled")
     );
     assert!(
         restored
             .conversion_policy()
             .boolean()
             .false_literals()
-            .contains(&"disabled".to_string())
+            .iter()
+            .any(|value| value == "disabled")
     );
     assert!(restored.conversion_policy().boolean().case_sensitive());
 

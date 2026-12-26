@@ -429,9 +429,9 @@ mod test_toml_config_source {
 
         let tags = config.get::<Vec<String>>("tags.list").unwrap();
         assert_eq!(tags.len(), 3);
-        assert!(tags.contains(&"web".to_string()));
-        assert!(tags.contains(&"api".to_string()));
-        assert!(tags.contains(&"v2".to_string()));
+        assert!(tags.iter().any(|tag| tag == "web"));
+        assert!(tags.iter().any(|tag| tag == "api"));
+        assert!(tags.iter().any(|tag| tag == "v2"));
     }
 
     #[test]

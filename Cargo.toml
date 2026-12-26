@@ -2,12 +2,11 @@
 name = "qubit-config"
 version = "0.16.0"
 edition = "2024"
-rust-version = "1.94"
+rust-version = "1.100.1"
 authors = ["Haixing Hu <starfish.hu@gmail.com>"]
 license = "Apache-2.0"
 repository = "https://github.com/qubit-ltd/rs-config"
 description = "Powerful type-safe configuration management with multi-value properties, variable substitution, and rich data type support"
-homepage = "https://github.com/qubit-ltd/rs-config"
 documentation = "https://docs.rs/qubit-config"
 readme = "README.md"
 keywords = ["config", "configuration", "settings", "properties", "qubit"]
@@ -39,10 +38,6 @@ debug = 0
 
 [workspace]
 exclude = ["fuzz"]
-
-[workspace.metadata.rs-infra.path-dependencies."../rs-value"]
-git = "https://github.com/qubit-ltd/rs-value.git"
-branch = "dev-starfish"
 
 [lib]
 name = "qubit_config"
@@ -81,8 +76,8 @@ dotenvy = { version = "^0.15", optional = true }
 qubit-utils = "^0.4"
 qubit-budget = { version = "^0.11", features = ["json"] }
 qubit-json = "^0.14"
-qubit-datatype = { version = "^0.16", default-features = false, features = ["converter"] }
-qubit-redact = { version = "^0.11", default-features = false }
+qubit-datatype = { version = "^0.17", default-features = false, features = ["converter"] }
+qubit-redact = { version = "^0.12", default-features = false }
 qubit-value = { version = "^0.14", "default-features" = false, "features" = ["converter", "json"] }
 
 [[example]]
