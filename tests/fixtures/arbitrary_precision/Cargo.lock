@@ -115,7 +115,7 @@ dependencies = [
 
 [[package]]
 name = "qubit-config"
-version = "0.16.0"
+version = "0.16.1"
 dependencies = [
  "qubit-budget",
  "qubit-datatype",
@@ -177,9 +177,9 @@ dependencies = [
 
 [[package]]
 name = "qubit-redact"
-version = "0.12.1"
+version = "0.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "02d8952af54fc013167fdc4fa5e734f04b2482f431595efc35c8ce3532fe72bc"
+checksum = "8e752fdbe59fc53015a03a132de51002ee6981ac52cda10f1a08ea9213642743"
 dependencies = [
  "qubit-atomic",
  "qubit-budget",
