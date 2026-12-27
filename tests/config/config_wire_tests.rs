@@ -1822,32 +1822,29 @@ fn test_key_budget_error_precedes_unread_value_syntax_error() {
     assert!(error.to_string().contains("KeyBytes"));
 }
 
-/// Verifies matching map/property names are still rejected when the common
-/// name is not a canonical dotted key.
 #[test]
-fn test_config_wire_rejects_malformed_map_key() {
+fn test_config_wire_reports_the_first_malformed_map_key_with_valid_property_names() {
     let mut config = Config::new();
     config
         .set("server.port", 8080_u16)
         .expect("setting the property should succeed");
 
     let mut wire = to_value(&config).expect("serializing config should succeed");
-    let property = wire["properties"]
+    let properties = wire["properties"]
         .as_object_mut()
-        .expect("properties should be an object")
+        .expect("properties should be an object");
+    let property = properties
         .remove("server.port")
         .expect("the serialized property should exist");
-    let mut property = property;
-    property["name"] = json!("bad..key");
-    wire["properties"]
-        .as_object_mut()
-        .expect("properties should be an object")
-        .insert("bad..key".to_string(), property);
+    properties.insert("z..port".to_owned(), property.clone());
+    properties.insert("a..port".to_owned(), property);
 
-    let error = from_value::<Config>(wire).expect_err("malformed config wire keys must be rejected");
+    let input = to_vec(&wire).expect("serializing the wire object should succeed");
+    let error = Config::decode_json_slice(&input).expect_err("malformed config wire keys must be rejected");
 
     assert!(
-        error.to_string().contains("bad..key"),
+        matches!(&error, ConfigWireDecodeError::InvalidConfig(message)
+            if message.contains("a..port") && message.contains("empty segment")),
         "unexpected deserialization error: {error}"
     );
 }
