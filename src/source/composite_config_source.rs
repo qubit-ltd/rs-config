@@ -136,7 +136,7 @@ impl CompositeConfigSource {
     /// # Returns
     ///
     /// `true` when [`Self::len`] is zero.
-    #[inline(always)]
+    #[inline]
     #[must_use = "use the returned value"]
     pub fn is_empty(&self) -> bool {
         self.sources.is_empty()

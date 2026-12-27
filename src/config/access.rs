@@ -196,7 +196,7 @@ impl Config {
     /// # Returns
     ///
     /// The number of entries in this configuration's property map.
-    #[inline(always)]
+    #[inline]
     #[must_use = "use the returned value"]
     pub fn len(&self) -> usize {
         self.properties.len()
