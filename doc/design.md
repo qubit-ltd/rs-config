@@ -2,7 +2,7 @@
 
 [Simplified Chinese](design.zh_CN.md) | English
 
-This document describes the implemented architecture of `qubit-config` `0.16`.
+This document describes the implemented architecture of `qubit-config` 0.17.
 Public API documentation and tests remain authoritative for individual calls and
 edge cases.
 
@@ -531,7 +531,7 @@ schema DSL. Error enums are non-exhaustive; downstream logic should branch on
 
 ### Migration Notes
 
-For the current upgrade, see the user guide's [qubit-config 0.15 to 0.16 migration](user_guide.md#migrating-from-qubit-config-015-to-016). The separate [0.14 migration](user_guide.md#migrating-from-qubit-config-014) remains for older applications. A dependency graph may contain multiple major/minor crate versions; public `Config` and `ConfigReader` types from different versions cannot cross those boundaries.
+For the current upgrade, see the user guide's [qubit-config 0.15 to 0.17 migration](user_guide.md#migrating-from-qubit-config-015-to-017). The separate [0.14 migration](user_guide.md#migrating-from-qubit-config-014) remains for older applications. A dependency graph may contain multiple major/minor crate versions; public `Config` and `ConfigReader` types from different versions cannot cross those boundaries.
 
 The 0.16 time integration replaces the former Chrono feature with `time`. The type mapping is `NaiveDate` → `Date`, `NaiveTime` → `Time`, `NaiveDateTime` → `PrimitiveDateTime`, and `DateTime<Utc>` → `UtcDateTime`. Native getters convert these values directly; structured Serde fields need explicit string parsing adapters because the target types request tuple shapes. Wire V1 retains its schema and historical fractional-second widths, accepts the valid transition-era short forms, and rejects legacy values outside the new type's range rather than truncating them. Source-workspace revision and sibling-path details, together with the current six downstream manifest states, are maintained in the user guide.
 

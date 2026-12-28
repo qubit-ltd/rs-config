@@ -1,6 +1,6 @@
 [package]
 name = "qubit-config"
-version = "0.16.2"
+version = "0.17.0"
 edition = "2024"
 rust-version = "1.100.1"
 authors = ["Haixing Hu <starfish.hu@gmail.com>"]
@@ -78,7 +78,7 @@ qubit-budget = { version = "^0.11", features = ["json"] }
 qubit-json = "^0.14"
 qubit-datatype = { version = "^0.17", default-features = false, features = ["converter"] }
 qubit-redact = { version = "^0.12", default-features = false }
-qubit-value = { version = "^0.14", "default-features" = false, "features" = ["converter", "json"] }
+qubit-value = { version = "^0.15", "default-features" = false, "features" = ["converter", "json"] }
 
 [[example]]
 name = "config_time_migration"

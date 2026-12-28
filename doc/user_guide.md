@@ -2,23 +2,23 @@
 
 [简体中文](user_guide.zh_CN.md) | English
 
-This guide describes `qubit-config` `0.16`. It is for Rust application developers who need to load configuration from more than one place, read it as typed values, and diagnose invalid input without coupling application code to a particular file format.
+This guide describes `qubit-config` 0.17. It is for Rust application developers who need to load configuration from more than one place, read it as typed values, and diagnose invalid input without coupling application code to a particular file format.
 
-## Migrating from qubit-config 0.15 to 0.16
+## Migrating from qubit-config 0.15 to 0.17
 
-This is the direct upgrade path for applications already using 0.15. Keep the 0.14 migration below as a separate, older path; its API removals do not describe the 0.15 to 0.16 change.
+This is the direct upgrade path for applications already using 0.15. Keep the 0.14 migration below as a separate, older path; its API removals do not describe the 0.15 to 0.17 change.
 
 ### Update dependencies
 
-Change the application dependency to `qubit-config = "^0.16"`. The 0.16 manifest requires `qubit-value` `^0.14` and `qubit-datatype` `^0.16`. Check the resolved graph before passing public config or value types between libraries:
+Change the application dependency to `qubit-config = "^0.17"`. The 0.17 manifest requires `qubit-value` `^0.15` and `qubit-datatype` `^0.16`. Check the resolved graph before passing public config or value types between libraries:
 
 ```sh
 cargo tree -d
 cargo tree -i qubit-config@0.15
-cargo tree -i qubit-config@0.16
+cargo tree -i qubit-config@0.17
 ```
 
-The current local manifests of the six direct downstream projects use `qubit-config` `^0.16` with a sibling path to `../rs-config`: `rs-ioc` (optional normal dependency), `rs-http` (normal dependency), `rs-web` (optional normal dependency), `rs-websocket` (optional normal dependency), `rs-mime` (normal dependency), and `rs-magika` (development dependency). This describes the checked local source manifests, not each project's published release status. Align an application with the versions it actually resolves; `^0.15` does not select 0.16, and types from two crate versions cannot cross their version boundary.
+The current local manifests of the six direct downstream projects use `qubit-config` `^0.17` with a sibling path to `../rs-config`: `rs-ioc` (optional normal dependency), `rs-http` (normal dependency), `rs-web` (optional normal dependency), `rs-websocket` (optional normal dependency), `rs-mime` (normal dependency), and `rs-magika` (development dependency). This describes the checked local source manifests, not each project's published release status. Align an application with the versions it actually resolves; `^0.15` does not select 0.17, and types from two crate versions cannot cross their version boundary.
 
 For source development, keep `rs-config` and `rs-value` side by side so `rs-config/Cargo.toml` resolves `../rs-value`. The public `ConversionPolicy` used with `ReadPolicy` comes from the registry package `qubit-datatype` `^0.16`, with default features disabled and the `converter` feature enabled. Keep `qubit-config` on its source path while using that registry dependency. The earlier three-sibling setup (`rs-config`, `rs-value`, and `rs-datatype` at revisions `125e9f13371e995f5bc79e32f21764f3b68ccbb8`, `8969c5d1f44597929ae1564ac29afeb2163ff447`, and `d536eca31db43939bde8ce0ec3503fcb5daa237f`) is historical; do not use it for this integration.
 
@@ -36,7 +36,7 @@ The old `chrono` feature is replaced by `time`. Enable `time` on `qubit-config` 
 <!-- consumer-dependencies: time_migration -->
 ```toml
 [dependencies]
-qubit-config = { version = "^0.16", features = ["time"] }
+qubit-config = { version = "^0.17", features = ["time"] }
 serde = { version = "^1.0", features = ["derive"] }
 time = { version = "^0.3", features = ["serde", "parsing", "formatting", "macros"] }
 ```
@@ -147,14 +147,14 @@ Some old Chrono values may be outside the range or precision representable by `t
 
 ## Migrating from qubit-config 0.14
 
-Update single-key arguments to values implementing `AsRef<str>` (usually `&str` or `String`). Replace the removed `ConfigName` type with the string key itself; keep `ConfigNames` for APIs that search multiple candidate keys. Replace `IntoConfigDefault` with `qubit_value::IntoValueDefault`. The old trait is no longer re-exported by this crate. If application code names the replacement trait explicitly, add a direct `qubit-value` dependency compatible with the crate's `^0.14` requirement. This older migration path is independent of the Chrono-to-`time` changes described above.
+Update single-key arguments to values implementing `AsRef<str>` (usually `&str` or `String`). Replace the removed `ConfigName` type with the string key itself; keep `ConfigNames` for APIs that search multiple candidate keys. Replace `IntoConfigDefault` with `qubit_value::IntoValueDefault`. The old trait is no longer re-exported by this crate. If application code names the replacement trait explicitly, add a direct `qubit-value` dependency compatible with the crate's `^0.15` requirement. This older migration path is independent of the Chrono-to-`time` changes described above.
 
 Check the dependency graph before passing config types across crate boundaries:
 
 ```sh
 cargo tree -d
 cargo tree -i qubit-config@0.14
-cargo tree -i qubit-config@0.16
+cargo tree -i qubit-config@0.17
 ```
 
 ## Purpose and Audience
@@ -256,13 +256,13 @@ The crate requires Rust `1.94` or newer and uses edition `2024`.
 
 ```toml
 [dependencies]
-qubit-config = { version = "^0.16" }
+qubit-config = { version = "^0.17" }
 ```
 
 <!-- consumer-dependencies: diagnostics -->
 ```toml
 [dependencies]
-qubit-config = { version = "0.16", path = "../rs-config" }
+qubit-config = { version = "^0.17", path = "../rs-config" }
 qubit-datatype = { version = "^0.16", default-features = false, features = ["converter"] }
 ```
 
@@ -272,17 +272,17 @@ The default feature set is empty. Add optional capabilities explicitly:
 
 ```toml
 # TOML and .env sources
-qubit-config = { version = "^0.16", features = ["toml", "env-file"] }
+qubit-config = { version = "^0.17", features = ["toml", "env-file"] }
 ```
 
 ```toml
 # time and URL values
-qubit-config = { version = "^0.16", features = ["time", "url"] }
+qubit-config = { version = "^0.17", features = ["time", "url"] }
 ```
 
 ```toml
 # All optional value types and format sources
-qubit-config = { version = "^0.16", features = ["full"] }
+qubit-config = { version = "^0.17", features = ["full"] }
 ```
 
 The atomic optional features are `bigdecimal`, `time`, `num-bigint`, `url`, `env-file`, `toml`, and `yaml`. `rich-types` groups the four rich-value features; `formats` groups the three format features; `full` enables both groups.
@@ -1009,7 +1009,7 @@ let maximum = reader.get_optional::<usize>("max_connections")?;
 let fallback = reader.get_or("max_connections", 1024_usize)?;
 ```
 
-These examples use APIs available in `qubit-config` 0.16. Callers still using
+These examples use APIs available in `qubit-config` 0.17. Callers still using
 0.14 must first align their dependency versions before passing configuration
 types across crate boundaries.
 

@@ -2,13 +2,13 @@
 
 [English](user_guide.md) | 简体中文
 
-本手册针对 `qubit-config` `0.16`。读者是需要从多个来源加载配置、以类型化方式读取配置，并在输入无效时获得可诊断错误的 Rust 应用开发者。本手册不要求业务代码绑定到某一种文件格式。
+本手册针对 `qubit-config` 0.17。读者是需要从多个来源加载配置、以类型化方式读取配置，并在输入无效时获得可诊断错误的 Rust 应用开发者。本手册不要求业务代码绑定到某一种文件格式。
 
-## 从 qubit-config 0.15 升级到 0.16
+## 从 qubit-config 0.15 升级到 0.17
 
-0.15 应用请将依赖更新为 `qubit-config = "^0.16"`。`^0.15` 不会解析到 0.16；跨 crate 传递公共配置类型时，必须确保只有一个兼容版本。使用 `cargo tree -d`、`cargo tree -i qubit-config@0.15` 和 `cargo tree -i qubit-config@0.16` 检查解析图。
+0.15 应用请将依赖更新为 `qubit-config = "^0.17"`。`^0.15` 不会解析到 0.17；跨 crate 传递公共配置类型时，必须确保只有一个兼容版本。使用 `cargo tree -d`、`cargo tree -i qubit-config@0.15` 和 `cargo tree -i qubit-config@0.17` 检查解析图。
 
-当前本地清单中，六个直接下游项目都声明 `qubit-config` `^0.16`，并用 `../rs-config` 引用 sibling project：`rs-ioc`（可选普通依赖）、`rs-http`（普通依赖）、`rs-web`（可选普通依赖）、`rs-websocket`（可选普通依赖）、`rs-mime`（普通依赖）和 `rs-magika`（开发依赖）。这反映本地源码状态，不代表 crates.io 发布状态。应用实际解析的版本必须兼容；`^0.15` 不会解析到 0.16，不同 crate 版本的类型也不能直接跨版本传递。
+当前本地清单中，六个直接下游项目都声明 `qubit-config` `^0.17`，并用 `../rs-config` 引用 sibling project：`rs-ioc`（可选普通依赖）、`rs-http`（普通依赖）、`rs-web`（可选普通依赖）、`rs-websocket`（可选普通依赖）、`rs-mime`（普通依赖）和 `rs-magika`（开发依赖）。这反映本地源码状态，不代表 crates.io 发布状态。应用实际解析的版本必须兼容；`^0.15` 不会解析到 0.17，不同 crate 版本的类型也不能直接跨版本传递。
 
 源码开发时，让 `rs-config` 与 `rs-value` 并列放置，使 `rs-config/Cargo.toml` 能解析 `../rs-value`。`ReadPolicy` 使用的公共 `ConversionPolicy` 来自 registry 包 `qubit-datatype` `^0.16`，并关闭默认 feature、启用 `converter`。本地 `qubit-config` 仍使用源码路径，`qubit-datatype` 则使用 registry 依赖。此前将 `rs-config`、`rs-value`、`rs-datatype` 三个 sibling checkout 配套使用的组合（对应修订 `125e9f13371e995f5bc79e32f21764f3b68ccbb8`、`8969c5d1f44597929ae1564ac29afeb2163ff447`、`d536eca31db43939bde8ce0ec3503fcb5daa237f`）仅供历史参考，不应用于当前集成。
 
@@ -24,7 +24,7 @@
 <!-- consumer-dependencies: time_migration -->
 ```toml
 [dependencies]
-qubit-config = { version = "^0.16", features = ["time"] }
+qubit-config = { version = "^0.17", features = ["time"] }
 serde = { version = "^1.0", features = ["derive"] }
 time = { version = "^0.3", features = ["serde", "parsing", "formatting", "macros"] }
 ```
@@ -138,7 +138,7 @@ Wire V1 schema 与历史小数秒规范宽度保持不变；过渡期生成的�
 ```sh
 cargo tree -d
 cargo tree -i qubit-config@0.14
-cargo tree -i qubit-config@0.16
+cargo tree -i qubit-config@0.17
 ```
 
 `^0.14` 不会自动接受 `0.15`，不同版本公开的 `Config` 或 `ConfigReader` 类型也不能跨版本传递。若依赖图中有多个版本，请按 Cargo 显示的完整版本排查。保持依赖约束兼容；不要用违反版本要求的 `patch` 强行统一 crate。
@@ -240,13 +240,13 @@ crate 要求 Rust `1.94` 或更高版本，并使用 edition `2024`。
 
 ```toml
 [dependencies]
-qubit-config = { version = "^0.16" }
+qubit-config = { version = "^0.17" }
 ```
 
 <!-- consumer-dependencies: diagnostics -->
 ```toml
 [dependencies]
-qubit-config = { version = "0.16", path = "../rs-config" }
+qubit-config = { version = "^0.17", path = "../rs-config" }
 qubit-datatype = { version = "^0.16", default-features = false, features = ["converter"] }
 ```
 
@@ -256,17 +256,17 @@ qubit-datatype = { version = "^0.16", default-features = false, features = ["con
 
 ```toml
 # TOML 与 .env 配置源
-qubit-config = { version = "^0.16", features = ["toml", "env-file"] }
+qubit-config = { version = "^0.17", features = ["toml", "env-file"] }
 ```
 
 ```toml
 # time 与 URL 值
-qubit-config = { version = "^0.16", features = ["time", "url"] }
+qubit-config = { version = "^0.17", features = ["time", "url"] }
 ```
 
 ```toml
 # 所有可选值类型与格式配置源
-qubit-config = { version = "^0.16", features = ["full"] }
+qubit-config = { version = "^0.17", features = ["full"] }
 ```
 
 原子可选 feature 为 `bigdecimal`、`time`、`num-bigint`、`url`、`env-file`、`toml` 和 `yaml`。`rich-types` 组合前四个富类型 feature；`formats` 组合三个格式 feature；`full` 同时启用两组 feature。
@@ -872,7 +872,7 @@ let maximum = reader.get_optional::<usize>("max_connections")?;
 let fallback = reader.get_or("max_connections", 1024_usize)?;
 ```
 
-这些示例使用 `qubit-config` 0.16 中提供的 API。仍使用 0.14 的调用方在跨 crate
+这些示例使用 `qubit-config` 0.17 中提供的 API。仍使用 0.14 的调用方在跨 crate
 边界传递配置类型前，应先对齐依赖版本。
 
 V1 和旧版持久化都不保存运行时默认 `ReadPolicy`。带限制的 JSON 解码和普通 Serde

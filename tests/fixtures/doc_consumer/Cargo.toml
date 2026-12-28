@@ -5,5 +5,5 @@ edition = "2024"
 [workspace]
 
 [dependencies]
-qubit-config = { version = "^0.16", path = "../../../" }
+qubit-config = { version = "^0.17", path = "../../../" }
 qubit-datatype = { version = "^0.17", default-features = false, features = ["converter"] }
