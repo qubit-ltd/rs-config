@@ -125,7 +125,7 @@ impl CompositeConfigSource {
     /// # Returns
     ///
     /// The length of the internal source list.
-    #[inline(always)]
+    #[inline]
     #[must_use = "use the returned value"]
     pub fn len(&self) -> usize {
         self.sources.len()
