@@ -2,7 +2,7 @@
 
 [English](design.md) | 简体中文
 
-本文描述 `qubit-config` 0.17 已实现的架构。单个调用及其边界行为仍以公共
+本文描述 `qubit-config` 0.18 已实现的架构。单个调用及其边界行为仍以公共
 API 文档和测试为准。
 
 ## 稳定核心
@@ -352,7 +352,7 @@ cargo run --locked --example config_source_resource_probe --features formats -- 
 
 ### 迁移说明
 
-当前升级路径请参阅[从 qubit-config 0.15 升级到 0.17](user_guide.zh_CN.md#从-qubit-config-015-升级到-017)；较早应用可单独参考[从 0.14 迁移](user_guide.zh_CN.md#从-qubit-config-014-迁移)。依赖图可能同时包含多个次版本；不同版本公开的 `Config`、`ConfigReader` 类型不能跨版本互传。
+当前升级路径请参阅[从 qubit-config 0.15 升级到 0.18](user_guide.zh_CN.md#从-qubit-config-015-升级到-018)；较早应用可单独参考[从 0.14 迁移](user_guide.zh_CN.md#从-qubit-config-014-迁移)。依赖图可能同时包含多个次版本；不同版本公开的 `Config`、`ConfigReader` 类型不能跨版本互传。
 
 0.16 将原 Chrono 支持替换为 `time`：`NaiveDate` 对应 `Date`，`NaiveTime` 对应 `Time`，`NaiveDateTime` 对应 `PrimitiveDateTime`，`DateTime<Utc>` 对应 `UtcDateTime`。原生 getter 可直接转换这些值；结构化 Serde 字段需要显式的字符串解析适配器，因为目标类型默认请求元组。Wire V1 的 schema 和历史小数秒宽度不变，也接受升级过程中产生的有效短格式；超出新类型范围的旧值会报错，不会被截断。源码联调所需修订、sibling 相对路径和六个下游清单现状见用户指南。
 

@@ -13,19 +13,19 @@
 
 ```toml
 [dependencies]
-qubit-config = "^0.17"
+qubit-config = "^0.18"
 ```
 
 The default feature set is empty, so the core API does not enable optional file formats or rich value types. Enable only what the application needs, or use `full` for the complete optional surface:
 
 ```toml
-qubit-config = { version = "^0.17", features = ["toml", "env-file"] }
+qubit-config = { version = "^0.18", features = ["toml", "env-file"] }
 ```
 
 Or use the complete optional surface:
 
 ```toml
-qubit-config = { version = "^0.17", features = ["full"] }
+qubit-config = { version = "^0.18", features = ["full"] }
 ```
 
 | Feature | Adds |
@@ -289,8 +289,8 @@ for configuration persistence. Those encode the configuration envelope;
 add a reverse business-struct-to-configuration serializer. Wire V1 is unchanged.
 
 - [English user guide](doc/user_guide.md)
-- [Migrating from qubit-config 0.15 to 0.17](doc/user_guide.md#migrating-from-qubit-config-015-to-017)
-- [从 qubit-config 0.15 升级到 0.17](doc/user_guide.zh_CN.md#从-qubit-config-015-升级到-017)
+- [Migrating from qubit-config 0.15 to 0.18](doc/user_guide.md#migrating-from-qubit-config-015-to-018)
+- [从 qubit-config 0.15 升级到 0.18](doc/user_guide.zh_CN.md#从-qubit-config-015-升级到-018)
 - [Migrating from qubit-config 0.14](doc/user_guide.md#migrating-from-qubit-config-014)
 - [Custom target types](doc/user_guide.md#custom-target-types)
 - [中文用户手册](doc/user_guide.zh_CN.md)

@@ -13,19 +13,19 @@
 
 ```toml
 [dependencies]
-qubit-config = "^0.17"
+qubit-config = "^0.18"
 ```
 
 默认 feature 集为空，因此核心 API 不会启用可选文件格式或富类型。应用可以按需启用 feature，也可以使用 `full` 开启完整的可选能力：
 
 ```toml
-qubit-config = { version = "^0.17", features = ["toml", "env-file"] }
+qubit-config = { version = "^0.18", features = ["toml", "env-file"] }
 ```
 
 或者启用完整的可选能力：
 
 ```toml
-qubit-config = { version = "^0.17", features = ["full"] }
+qubit-config = { version = "^0.18", features = ["full"] }
 ```
 
 | Feature | 提供能力 |
@@ -261,8 +261,8 @@ YAML 会拒绝 anchor 和 alias token。`.env` 加载保留变量占位符字面
 Wire V1 保持不变。
 
 - [English user guide](doc/user_guide.md)
-- [从 qubit-config 0.15 升级到 0.17](doc/user_guide.zh_CN.md#从-qubit-config-015-升级到-017)
-- [Migrating from qubit-config 0.15 to 0.17](doc/user_guide.md#migrating-from-qubit-config-015-to-017)
+- [从 qubit-config 0.15 升级到 0.18](doc/user_guide.zh_CN.md#从-qubit-config-015-升级到-018)
+- [Migrating from qubit-config 0.15 to 0.18](doc/user_guide.md#migrating-from-qubit-config-015-to-018)
 - [从 qubit-config 0.14 迁移](doc/user_guide.zh_CN.md#从-qubit-config-014-迁移)
 - [Custom target types](doc/user_guide.md#custom-target-types)
 - [中文用户手册](doc/user_guide.zh_CN.md)
